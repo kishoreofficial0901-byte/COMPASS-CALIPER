@@ -82,6 +82,7 @@
       spawnInterval: 2.6,
       maxActive: 4,
       matchedCount: 0,
+      rejectedCount: 0,
       tolerance: 3.5,
       closeTolerance: 8.5,
       nextId: 1,
@@ -1000,7 +1001,7 @@
       ctx.fillStyle = 'rgba(158, 176, 189, 0.72)';
 
       const deg = (((currentState.compassAngle * 180) / Math.PI) % 360 + 360) % 360;
-      const text = `MATCHED ${currentState.measurement.matchedCount}  |  BRG ${deg.toFixed(1)}°  |  ${currentState.fps.toFixed(0)} FPS`;
+      const text = `OK ${currentState.measurement.matchedCount}  |  ERR ${currentState.measurement.rejectedCount}  |  BRG ${deg.toFixed(1)}°  |  ${currentState.fps.toFixed(0)} FPS`;
       ctx.fillText(text, w - m - 16, CONFIG.logicalHeight - m - 14);
 
       ctx.restore();
@@ -1387,6 +1388,7 @@
         targetJaw,
         matchState: 'idle',
         lockProgress: 0,
+        processed: false,
       });
     },
 
@@ -1415,6 +1417,8 @@
       const remaining = [];
 
       for (const comp of m.components) {
+        if (comp.processed) continue;
+
         comp.x += comp.vx * dt;
         comp.y += comp.vy * dt;
 
@@ -1428,11 +1432,26 @@
         const distToCaliper = Math.hypot(comp.x - c.x, comp.y - c.y);
         const jawError = Math.abs(c.jawSpread - comp.targetJaw);
         const inRange = distToCaliper <= Math.max(76, comp.targetJaw + 36);
+        const directHit = distToCaliper <= 38;
 
         if (inRange && jawError <= m.tolerance) {
           comp.matchState = 'locked';
-          comp.lockProgress = Math.min(1, comp.lockProgress + dt * 2.8);
+          comp.lockProgress = Math.min(1, comp.lockProgress + dt * 3.2);
           bestState = 'locked';
+        } else if (directHit && jawError > m.tolerance) {
+          // Reject incorrect measurement on direct collision (processed once)
+          comp.processed = true;
+          m.rejectedCount += 1;
+          m.pulses.push({
+            x: comp.x,
+            y: comp.y,
+            radius: Math.max(20, comp.targetJaw * 0.8),
+            age: 0,
+            duration: 0.7,
+            color: '#c95448',
+            label: `REJECTED · OFF ${(jawError * 0.5).toFixed(1)} NM`,
+          });
+          continue;
         } else if (inRange && jawError <= m.closeTolerance) {
           comp.matchState = 'close';
           comp.lockProgress = Math.max(0, comp.lockProgress - dt * 1.6);
@@ -1443,6 +1462,7 @@
         }
 
         if (comp.lockProgress >= 1) {
+          comp.processed = true;
           m.matchedCount += 1;
           m.pulses.push({
             x: comp.x,
@@ -1451,7 +1471,7 @@
             age: 0,
             duration: 0.65,
             color: '#4fd1a5',
-            label: `MATCHED ${(comp.targetJaw * 0.5).toFixed(1)} NM`,
+            label: `ACCEPTED · ${(comp.targetJaw * 0.5).toFixed(1)} NM`,
           });
         } else {
           remaining.push(comp);
