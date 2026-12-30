@@ -87,6 +87,68 @@
       closeTolerance: 8.5,
       nextId: 1,
     },
+    combo: {
+      count: 0,
+      best: 0,
+      multiplier: 1,
+      score: 0,
+      flashTimer: 0,
+    },
+  };
+
+  /* -------------------------------------------------------------------------- */
+  /* Audio Feedback Hooks (Web Audio Synth, zero external assets)               */
+  /* -------------------------------------------------------------------------- */
+  const AudioFX = {
+    ctx: null,
+
+    ensureContext() {
+      if (this.ctx) return this.ctx;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return null;
+      try {
+        this.ctx = new AudioCtx();
+      } catch {
+        return null;
+      }
+      return this.ctx;
+    },
+
+    playTone(freq, duration, type = 'sine', gainVal = 0.08) {
+      const ctx = this.ensureContext();
+      if (!ctx) return;
+      try {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        gain.gain.setValueAtTime(gainVal, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + duration);
+      } catch {
+        // Ignore audio errors if blocked by browser autoplay policy.
+      }
+    },
+
+    onCleanPass(comboCount) {
+      const base = 440 + Math.min(comboCount, 10) * 38;
+      this.playTone(base, 0.14, 'triangle', 0.07);
+      if (comboCount > 0 && comboCount % 5 === 0) {
+        this.onComboMilestone();
+      }
+    },
+
+    onComboMilestone() {
+      this.playTone(660, 0.18, 'sine', 0.06);
+      window.setTimeout(() => this.playTone(880, 0.24, 'sine', 0.07), 70);
+    },
+
+    onReject() {
+      this.playTone(170, 0.22, 'sawtooth', 0.06);
+    },
   };
 
   /* -------------------------------------------------------------------------- */
@@ -400,10 +462,44 @@
       // Layer 4: Azimuth-Needle Caliper (central playable vehicle)
       this.drawAzimuthCaliper(ctx, currentState.caliper);
 
+      // Layer 4.5: Combo HUD badge
+      if (currentState.combo.count > 0 || currentState.combo.score > 0) {
+        this.drawComboBadge(ctx, currentState.combo);
+      }
+
       // Layer 5: Telemetry / Debug overlay
       if (currentState.settings.showDebugOverlay) {
         this.drawDebugOverlay(ctx, currentState);
       }
+    },
+
+    drawComboBadge(ctx, combo) {
+      const cx = CONFIG.logicalWidth * 0.5;
+      const y = CONFIG.borderMargin + 28;
+      const isHigh = combo.count >= 5;
+
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      const scale = 1 + Math.min(0.22, combo.flashTimer * 0.6);
+      ctx.translate(cx, y);
+      ctx.scale(scale, scale);
+
+      ctx.font = '700 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.fillStyle = isHigh ? '#4fd1a5' : '#e6c274';
+      const comboLabel = combo.count > 0
+        ? `CLEAN PASS ×${combo.count}  ·  ${combo.multiplier}× MULT  ·  SCORE ${combo.score}`
+        : `SCORE ${combo.score}`;
+      ctx.fillText(comboLabel, 0, 0);
+
+      if (isHigh) {
+        ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+        ctx.fillStyle = 'rgba(230, 194, 116, 0.9)';
+        ctx.fillText('★ HIGH PRECISION STREAK', 0, 16);
+      }
+
+      ctx.restore();
     },
 
     drawMeasurementComponents(ctx, measurement) {
@@ -558,13 +654,16 @@
 
       ctx.rotate(angle + Math.PI / 2);
 
-      // Subtle motion glow under chassis when moving
-      if (speed > 12) {
-        const glowAlpha = Math.min(0.45, speed / 420);
-        ctx.strokeStyle = `rgba(79, 157, 166, ${glowAlpha.toFixed(2)})`;
-        ctx.lineWidth = 2;
+      // Subtle motion glow under chassis when moving (intensified on high combos)
+      const isHighCombo = state.combo.count >= 5;
+      if (speed > 12 || isHighCombo) {
+        const glowAlpha = isHighCombo ? 0.55 : Math.min(0.45, speed / 420);
+        ctx.strokeStyle = isHighCombo
+          ? `rgba(79, 209, 165, ${glowAlpha.toFixed(2)})`
+          : `rgba(79, 157, 166, ${glowAlpha.toFixed(2)})`;
+        ctx.lineWidth = isHighCombo ? 2.5 : 2;
         ctx.beginPath();
-        ctx.arc(0, 0, 40, 0, Math.PI * 2);
+        ctx.arc(0, 0, isHighCombo ? 44 : 40, 0, Math.PI * 2);
         ctx.stroke();
       }
 
@@ -1397,9 +1496,10 @@
       const c = state.caliper;
       const isPlaying = state.currentScreen === 'playPlaceholder';
 
-      // Update expanding feedback pulses
+      // Update expanding feedback pulses & combo flash
       m.pulses.forEach((p) => { p.age += dt; });
       m.pulses = m.pulses.filter((p) => p.age < p.duration);
+      state.combo.flashTimer = Math.max(0, state.combo.flashTimer - dt);
 
       if (!isPlaying) {
         c.matchState = 'idle';
@@ -1442,6 +1542,9 @@
           // Reject incorrect measurement on direct collision (processed once)
           comp.processed = true;
           m.rejectedCount += 1;
+          state.combo.count = 0;
+          state.combo.multiplier = 1;
+          AudioFX.onReject();
           m.pulses.push({
             x: comp.x,
             y: comp.y,
@@ -1449,7 +1552,7 @@
             age: 0,
             duration: 0.7,
             color: '#c95448',
-            label: `REJECTED · OFF ${(jawError * 0.5).toFixed(1)} NM`,
+            label: `REJECTED · COMBO RESET`,
           });
           continue;
         } else if (inRange && jawError <= m.closeTolerance) {
@@ -1464,14 +1567,21 @@
         if (comp.lockProgress >= 1) {
           comp.processed = true;
           m.matchedCount += 1;
+          state.combo.count += 1;
+          state.combo.best = Math.max(state.combo.best, state.combo.count);
+          state.combo.multiplier = Math.min(5, 1 + Math.floor(state.combo.count / 2));
+          const points = 100 * state.combo.multiplier;
+          state.combo.score += points;
+          state.combo.flashTimer = 0.35;
+          AudioFX.onCleanPass(state.combo.count);
           m.pulses.push({
             x: comp.x,
             y: comp.y,
             radius: Math.max(20, comp.targetJaw * 0.8),
             age: 0,
-            duration: 0.65,
-            color: '#4fd1a5',
-            label: `ACCEPTED · ${(comp.targetJaw * 0.5).toFixed(1)} NM`,
+            duration: state.combo.count >= 5 ? 0.8 : 0.65,
+            color: state.combo.count >= 5 ? '#e6c274' : '#4fd1a5',
+            label: `+${points} (${state.combo.multiplier}×)`,
           });
         } else {
           remaining.push(comp);
