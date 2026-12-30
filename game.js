@@ -31,6 +31,7 @@
       teal: '#4f9da6',
     }),
   });
+  const TIMER_WARNING_MARKS = Object.freeze([10, 5]);
 
   /* -------------------------------------------------------------------------- */
   /* Shared State                                                               */
@@ -105,6 +106,7 @@
       remaining: 60,
       active: false,
       warningMarks: new Set(),
+      hudUpdateAccumulator: 0,
     },
     storms: {
       active: [],
@@ -239,6 +241,10 @@
         gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
         osc.connect(gain);
         gain.connect(this.masterGain);
+        osc.onended = () => {
+          osc.disconnect();
+          gain.disconnect();
+        };
         osc.start();
         osc.stop(ctx.currentTime + duration);
       } catch (error) {
@@ -458,6 +464,9 @@
     { from: { x: 640, y: 600 }, to: { x: 640, y: 360 }, bearing: '000°' },
   ]);
 
+  const ALL_SORTING_STATIONS = Object.freeze([...SORTING_STATIONS, ...EXTRA_SORTING_NODES]);
+  const ALL_NAVIGATION_PATHS = Object.freeze([...NAVIGATION_PATHS, ...EXTRA_NAVIGATION_PATHS]);
+
   const COMPONENT_TYPES = Object.freeze([
     { key: 'GEAR', label: 'GEAR', color: '#e6c274', shape: 'gear', minJaw: 24, maxJaw: 44, speed: 34 },
     { key: 'FLANGE', label: 'FLANGE', color: '#4f9da6', shape: 'flange', minJaw: 34, maxJaw: 56, speed: 30 },
@@ -561,7 +570,7 @@
 
     drawNavigationPaths(ctx) {
       const paths = state.selectedLevel.advancedChart
-        ? NAVIGATION_PATHS.concat(EXTRA_NAVIGATION_PATHS)
+        ? ALL_NAVIGATION_PATHS
         : NAVIGATION_PATHS;
 
       ctx.save();
@@ -714,7 +723,7 @@
 
       // Layer 3: Mechanical sorting stations (separate from background)
       const stations = currentState.selectedLevel.advancedChart
-        ? SORTING_STATIONS.concat(EXTRA_SORTING_NODES)
+        ? ALL_SORTING_STATIONS
         : SORTING_STATIONS;
       stations.forEach((station) => {
         this.drawSortingStation(ctx, station, currentState.compassAngle);
@@ -1570,6 +1579,8 @@
   const UI = {
     elements: {},
     menuButtons: [],
+    tutorialVisibleBeforePause: false,
+    tutorialIndexBeforePause: 0,
 
     init() {
       AudioFX.loadPreferences();
@@ -1703,7 +1714,7 @@
 
       // Nearest sorting node readout
       const stations = state.selectedLevel.advancedChart
-        ? SORTING_STATIONS.concat(EXTRA_SORTING_NODES)
+        ? ALL_SORTING_STATIONS
         : SORTING_STATIONS;
       let nodeCode = 'HUB';
       for (const st of stations) {
@@ -1878,6 +1889,11 @@
     pauseGame() {
       if (state.currentScreen !== 'playPlaceholder' || !state.timer.active) return;
       state.isPaused = true;
+      this.tutorialVisibleBeforePause = Boolean(
+        this.elements.tutorialCard &&
+        !this.elements.tutorialCard.classList.contains('screen-overlay--hidden')
+      );
+      this.tutorialIndexBeforePause = this.tutorialIndex;
       state.input.keys.clear();
       state.input.isDraggingJaws = false;
       if (state.canvas) state.canvas.style.cursor = 'default';
@@ -1889,6 +1905,11 @@
       if (state.currentScreen !== 'pauseModal' || !state.isPaused) return;
       state.isPaused = false;
       this.showOverlay('playPlaceholder');
+      if (state.selectedLevel.guided) {
+        if (this.tutorialVisibleBeforePause) this.showTutorial(this.tutorialIndexBeforePause);
+        else this.hideTutorial();
+      }
+      this.tutorialVisibleBeforePause = false;
     },
 
     returnToMenu() {
@@ -2168,7 +2189,7 @@
 
       // Track whether the caliper is aligned on an active navigation route
       const activePaths = state.selectedLevel.advancedChart
-        ? NAVIGATION_PATHS.concat(EXTRA_NAVIGATION_PATHS)
+        ? ALL_NAVIGATION_PATHS
         : NAVIGATION_PATHS;
       c.onRoute = Collision.isOnActiveRoute(c.x, c.y, activePaths, 28);
 
@@ -2191,7 +2212,7 @@
         : COMPONENT_TYPES;
       const type = pool[Math.floor(Math.random() * pool.length)] || COMPONENT_TYPES[0];
       const activePaths = state.selectedLevel.advancedChart
-        ? NAVIGATION_PATHS.concat(EXTRA_NAVIGATION_PATHS)
+        ? ALL_NAVIGATION_PATHS
         : NAVIGATION_PATHS;
       const routeIndex = Math.floor(Math.random() * activePaths.length);
       const route = activePaths[routeIndex];
@@ -2349,6 +2370,7 @@
       state.timer.remaining = state.timer.initial;
       state.timer.active = true;
       state.timer.warningMarks = new Set();
+      state.timer.hudUpdateAccumulator = 0;
       m.tolerance = lvl.tolerance || 3.5;
       m.closeTolerance = 8.5;
       m.spawnInterval = lvl.spawnInterval || 2.6;
@@ -2403,7 +2425,7 @@
       if (state.selectedLevel.stormsEnabled === false) return;
 
       const activePaths = state.selectedLevel.advancedChart
-        ? NAVIGATION_PATHS.concat(EXTRA_NAVIGATION_PATHS)
+        ? ALL_NAVIGATION_PATHS
         : NAVIGATION_PATHS;
 
       // Increase storm pressure as the countdown timer gets low, while always leaving >= 1 route clear
@@ -2448,28 +2470,33 @@
           for (const comp of state.measurement.components) {
             const dx = comp.x - storm.x;
             const dy = comp.y - storm.y;
-            const dist = Math.hypot(dx, dy) || 1;
+            const dist = Math.hypot(dx, dy);
             if (dist < storm.radius + 18) {
+              const speed = Math.hypot(comp.vx, comp.vy);
+              const nx = dist > 0 ? dx / dist : speed > 0 ? -comp.vx / speed : 1;
+              const ny = dist > 0 ? dy / dist : speed > 0 ? -comp.vy / speed : 0;
               const push = 62 * dt;
-              comp.x += (dx / dist) * push;
-              comp.y += (dy / dist) * push;
+              comp.x += nx * push;
+              comp.y += ny * push;
             }
           }
 
           // Hard barrier prevents passing through the storm core + magnetic turbulence
           const cdx = c.x - storm.x;
           const cdy = c.y - storm.y;
-          const cdist = Math.hypot(cdx, cdy) || 1;
+          const cdist = Math.hypot(cdx, cdy);
+          const nx = cdist > 0 ? cdx / cdist : Math.cos(c.angle);
+          const ny = cdist > 0 ? cdy / cdist : Math.sin(c.angle);
           const coreLimit = storm.radius + 14;
           if (cdist < coreLimit) {
-            c.x = storm.x + (cdx / cdist) * coreLimit;
-            c.y = storm.y + (cdy / cdist) * coreLimit;
-            c.vx = (cdx / cdist) * 140;
-            c.vy = (cdy / cdist) * 140;
+            c.x = storm.x + nx * coreLimit;
+            c.y = storm.y + ny * coreLimit;
+            c.vx = nx * 140;
+            c.vy = ny * 140;
             c.angle += Math.sin(state.elapsedTime * 32) * 0.1;
           } else if (cdist < storm.radius + 32) {
-            c.vx += (cdx / cdist) * 380 * dt;
-            c.vy += (cdy / cdist) * 380 * dt;
+            c.vx += nx * 380 * dt;
+            c.vy += ny * 380 * dt;
           }
         }
 
@@ -2485,14 +2512,22 @@
 
       const previousRemaining = state.timer.remaining;
       state.timer.remaining = Math.max(0, state.timer.remaining - dt);
-      [10, 5].forEach((mark) => {
+      let warningCrossed = false;
+      for (let i = 0; i < TIMER_WARNING_MARKS.length; i += 1) {
+        const mark = TIMER_WARNING_MARKS[i];
         if (previousRemaining > mark && state.timer.remaining <= mark && !state.timer.warningMarks.has(mark)) {
           state.timer.warningMarks.add(mark);
           AudioFX.onCountdownWarning(mark);
           if (mark === 10) VisualFX.trigger('warning');
+          warningCrossed = true;
         }
-      });
-      UI.updateTimerHUD();
+      }
+
+      state.timer.hudUpdateAccumulator += dt;
+      if (state.timer.hudUpdateAccumulator >= 0.1 || warningCrossed || state.timer.remaining <= 0) {
+        state.timer.hudUpdateAccumulator = 0;
+        UI.updateTimerHUD();
+      }
 
       if (state.timer.remaining <= 0) {
         state.timer.active = false;
