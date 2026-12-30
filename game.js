@@ -45,14 +45,11 @@
     lastTimestamp: 0,
     elapsedTime: 0,
     deltaTime: 0,
-    frameCount: 0,
-    fps: 0,
     compassAngle: 0,
     currentScreen: 'titleScreen',
     isPaused: false,
     selectedLevel: { id: 1, name: 'Calm Harbor' },
     settings: {
-      showDebugOverlay: true,
       animateCompass: true,
       showRhumbLines: true,
     },
@@ -745,11 +742,6 @@
       }
       if (currentState.currentScreen === 'playPlaceholder' && currentState.selectedLevel.guided) {
         this.drawGuidedHint(ctx, currentState);
-      }
-
-      // Layer 5: Telemetry / Debug overlay
-      if (currentState.settings.showDebugOverlay) {
-        this.drawDebugOverlay(ctx, currentState);
       }
     },
 
@@ -1476,21 +1468,6 @@
       ctx.restore();
     },
 
-    drawDebugOverlay(ctx, currentState) {
-      const { logicalWidth: w, borderMargin: m, colors } = CONFIG;
-
-      ctx.save();
-      ctx.textAlign = 'right';
-      ctx.textBaseline = 'bottom';
-      ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillStyle = 'rgba(158, 176, 189, 0.72)';
-
-      const deg = (((currentState.compassAngle * 180) / Math.PI) % 360 + 360) % 360;
-      const text = `OK ${currentState.measurement.matchedCount}  |  ERR ${currentState.measurement.rejectedCount}  |  BRG ${deg.toFixed(1)}°  |  ${currentState.fps.toFixed(0)} FPS`;
-      ctx.fillText(text, w - m - 16, CONFIG.logicalHeight - m - 14);
-
-      ctx.restore();
-    },
   };
 
   const TUTORIAL_STEPS = Object.freeze([
@@ -1635,7 +1612,6 @@
         btnPauseMenu: document.getElementById('btnPauseMenu'),
         btnRetryGame: document.getElementById('btnRetryGame'),
         btnGameOverMenu: document.getElementById('btnGameOverMenu'),
-        toggleDebug: document.getElementById('toggleDebug'),
         toggleAnimateCompass: document.getElementById('toggleAnimateCompass'),
         toggleRhumbLines: document.getElementById('toggleRhumbLines'),
         toggleMute: document.getElementById('toggleMute'),
@@ -1828,9 +1804,6 @@
         });
       });
 
-      el.toggleDebug?.addEventListener('change', (e) => {
-        state.settings.showDebugOverlay = e.target.checked;
-      });
       el.toggleAnimateCompass?.addEventListener('change', (e) => {
         state.settings.animateCompass = e.target.checked;
       });
@@ -2032,9 +2005,6 @@
 
       state.deltaTime = dt;
       state.elapsedTime += dt;
-      state.frameCount += 1;
-      state.fps = rawDelta > 0 ? 1 / rawDelta : 0;
-
       Game.update(dt);
       Renderer.render(state);
 

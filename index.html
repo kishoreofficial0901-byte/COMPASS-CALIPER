@@ -230,24 +230,44 @@
 
       <!-- Instructions Modal -->
       <section class="screen-overlay screen-overlay--hidden" id="instructionsModal" role="dialog" aria-modal="true" aria-labelledby="instructionsTitle">
-        <div class="modal-card">
+        <div class="modal-card modal-card--wide">
           <div class="modal-header">
             <p class="instrument-tag">NAVIGATION BRIEF</p>
             <h2 class="modal-title" id="instructionsTitle">Instructions</h2>
           </div>
-          <div class="modal-body">
+          <div class="modal-body modal-body--scroll">
             <ul class="brief-list">
               <li>
                 <span class="brief-key">01</span>
-                <span><strong>Bearing &amp; Alignment:</strong> Track the compass rose and Vernier degree ticks along the outer brass border.</span>
+                <span><strong>Objective:</strong> Guide the azimuth-needle caliper to incoming parts travelling along chart routes. Match the two jaw tips to a part's end markers and hold the alignment until it locks.</span>
               </li>
               <li>
                 <span class="brief-key">02</span>
-                <span><strong>Precision Timing:</strong> Compass Caliper is designed as a high-precision arcade challenge—every degree counts.</span>
+                <span><strong>Move and aim:</strong> Steer with <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or the <kbd>Arrow Keys</kbd>. The needle aims toward your pointer; when there is no pointer movement, it follows your direction of travel.</span>
               </li>
               <li>
                 <span class="brief-key">03</span>
-                <span><strong>Controls:</strong> Move with <kbd>WASD</kbd> or <kbd>Arrow Keys</kbd>, adjust jaws with <kbd>Q</kbd>/<kbd>E</kbd>, pause with <kbd>ESC</kbd>/<kbd>P</kbd>, and restart instantly with <kbd>R</kbd>.</span>
+                <span><strong>Adjust the jaws:</strong> Hold left mouse and drag horizontally, use the mouse wheel, or hold <kbd>Q</kbd>/<kbd>E</kbd> (also <kbd>[</kbd>/<kbd>]</kbd>) to close or open the jaws. The required width is shown as <strong>REQ</strong> in the HUD.</span>
+              </li>
+              <li>
+                <span class="brief-key">04</span>
+                <span><strong>Precision sorting:</strong> Get close to a part and align within the chart's tolerance. A green lock ring confirms a clean pass; striking a part with a badly misaligned width rejects it and breaks your streak.</span>
+              </li>
+              <li>
+                <span class="brief-key">05</span>
+                <span><strong>Combos and time:</strong> Clean passes earn <strong>100 × multiplier</strong> points. Every two consecutive passes raise the multiplier, up to 5×. Each pass adds <strong>2 + 0.75 × multiplier</strong> seconds, up to that chart's time limit. Warning chimes begin at 10 and 5 seconds.</span>
+              </li>
+              <li>
+                <span class="brief-key">06</span>
+                <span><strong>Declination storms:</strong> A flashing route marker warns before a storm becomes an active barrier. Avoid its core and choose another open route; incoming parts are also pushed away from active storm zones.</span>
+              </li>
+              <li>
+                <span class="brief-key">07</span>
+                <span><strong>Chart goals:</strong> Complete the clean-pass goal before time expires: Calm Harbor needs 5, Tidal Strait 10, Siren Reef 12, and Gale Meridian 15. The timer reaching zero ends the voyage.</span>
+              </li>
+              <li>
+                <span class="brief-key">08</span>
+                <span><strong>Pause and restart:</strong> Press <kbd>Escape</kbd> or <kbd>P</kbd> to pause/resume. Press <kbd>R</kbd> to restart the current chart immediately. Use the pause menu or end screen to retry or return to the main menu.</span>
               </li>
             </ul>
           </div>
@@ -274,10 +294,6 @@
             <label class="setting-row setting-row--volume">
               <span>Master Volume <output id="volumeValue" aria-live="polite">35%</output></span>
               <input type="range" id="volumeSlider" min="0" max="100" value="35" aria-label="Master volume" />
-            </label>
-            <label class="setting-row">
-              <span>Show Debug Telemetry</span>
-              <input type="checkbox" id="toggleDebug" checked />
             </label>
             <label class="setting-row">
               <span>Animate Compass Rose</span>
