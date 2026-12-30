@@ -121,6 +121,7 @@
               <span class="hud-tag" id="hudCombo">×0 · 1×</span>
             </div>
             <button type="button" class="hud-btn" id="btnChooseAnotherLevel">Charts</button>
+            <button type="button" class="hud-btn" id="btnPause">Pause</button>
             <button type="button" class="hud-btn hud-btn--accent" id="btnBackFromPlay">Menu</button>
           </div>
         </div>
@@ -166,20 +167,40 @@
         </div>
       </aside>
 
+      <!-- Pause Menu -->
+      <section class="screen-overlay screen-overlay--hidden" id="pauseModal" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+        <div class="modal-card modal-card--compact">
+          <p class="instrument-tag">CHART ON HOLD</p>
+          <h2 class="modal-title" id="pauseTitle">Voyage Paused</h2>
+          <p class="modal-copy">Press <kbd>ESC</kbd> or <kbd>P</kbd> to resume · <kbd>R</kbd> to restart instantly</p>
+          <div class="modal-footer modal-footer--center">
+            <button type="button" class="nav-btn nav-btn--primary" id="btnResume">
+              <span class="btn-label">Resume</span>
+            </button>
+            <button type="button" class="nav-btn" id="btnPauseRestart">
+              <span class="btn-label">Restart Chart</span>
+            </button>
+            <button type="button" class="nav-btn" id="btnPauseMenu">
+              <span class="btn-label">Main Menu</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
       <!-- Game Over Modal -->
       <section class="screen-overlay screen-overlay--hidden" id="gameOverModal" role="dialog" aria-modal="true" aria-labelledby="gameOverTitle">
         <div class="modal-card modal-card--compact">
           <p class="instrument-tag">CHRONOMETER EXPIRED</p>
           <h2 class="modal-title" id="gameOverTitle">Voyage Failed</h2>
           <p class="modal-copy" id="gameOverStats">
-            SCORE 0 · MATCHED 0 · BEST COMBO 0
+            SCORE 0 · HIGHEST COMBO 0 · CLEAN PASSES 0
           </p>
           <div class="modal-footer modal-footer--center">
-            <button type="button" class="nav-btn" id="btnGameOverMenu">
-              <span class="btn-label">Menu</span>
-            </button>
             <button type="button" class="nav-btn nav-btn--primary" id="btnRetryGame">
               <span class="btn-label">Retry Chart</span>
+            </button>
+            <button type="button" class="nav-btn" id="btnGameOverMenu">
+              <span class="btn-label">Main Menu</span>
             </button>
           </div>
         </div>
@@ -191,14 +212,17 @@
           <p class="instrument-tag" id="levelCompleteTag">CHART 01 COMPLETE</p>
           <h2 class="modal-title" id="levelCompleteTitle">Navigation Cleared</h2>
           <p class="modal-copy" id="levelCompleteStats">
-            SCORE 0 · MATCHED 0 · BEST COMBO 0 · TIME LEFT 0.0s
+            SCORE 0 · HIGHEST COMBO 0 · CLEAN PASSES 0 · TIME LEFT 0.0s
           </p>
           <div class="modal-footer modal-footer--center">
-            <button type="button" class="nav-btn" id="btnCompleteMenu">
-              <span class="btn-label">Menu</span>
-            </button>
             <button type="button" class="nav-btn nav-btn--primary" id="btnNextLevel">
               <span class="btn-label">Next Chart</span>
+            </button>
+            <button type="button" class="nav-btn" id="btnCompleteRetry">
+              <span class="btn-label">Retry Chart</span>
+            </button>
+            <button type="button" class="nav-btn" id="btnCompleteMenu">
+              <span class="btn-label">Main Menu</span>
             </button>
           </div>
         </div>
@@ -223,7 +247,7 @@
               </li>
               <li>
                 <span class="brief-key">03</span>
-                <span><strong>Controls:</strong> Keyboard and mouse controls will be bound in the gameplay module.</span>
+                <span><strong>Controls:</strong> Move with <kbd>WASD</kbd> or <kbd>Arrow Keys</kbd>, adjust jaws with <kbd>Q</kbd>/<kbd>E</kbd>, pause with <kbd>ESC</kbd>/<kbd>P</kbd>, and restart instantly with <kbd>R</kbd>.</span>
               </li>
             </ul>
           </div>

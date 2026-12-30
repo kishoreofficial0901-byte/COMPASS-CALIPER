@@ -48,6 +48,7 @@
     fps: 0,
     compassAngle: 0,
     currentScreen: 'titleScreen',
+    isPaused: false,
     selectedLevel: { id: 1, name: 'Calm Harbor' },
     settings: {
       showDebugOverlay: true,
@@ -277,14 +278,31 @@
   };
 
   const VisualFX = {
+    timers: new Map(),
+
     trigger(type) {
       const frame = document.getElementById('canvasFrame');
       if (!frame) return;
       const className = `fx-${type}`;
+      const previousTimer = this.timers.get(className);
+      if (previousTimer) window.clearTimeout(previousTimer);
       frame.classList.remove(className);
       void frame.offsetWidth;
       frame.classList.add(className);
-      window.setTimeout(() => frame.classList.remove(className), 700);
+      const timer = window.setTimeout(() => {
+        frame.classList.remove(className);
+        this.timers.delete(className);
+      }, 700);
+      this.timers.set(className, timer);
+    },
+
+    reset() {
+      const frame = document.getElementById('canvasFrame');
+      this.timers.forEach((timer, className) => {
+        window.clearTimeout(timer);
+        frame?.classList.remove(className);
+      });
+      this.timers.clear();
     },
 
     burst(x, y, color, count = 22) {
@@ -1562,12 +1580,15 @@
         instructionsModal: document.getElementById('instructionsModal'),
         settingsModal: document.getElementById('settingsModal'),
         creditsModal: document.getElementById('creditsModal'),
+        pauseModal: document.getElementById('pauseModal'),
         gameOverModal: document.getElementById('gameOverModal'),
         gameOverStats: document.getElementById('gameOverStats'),
         levelCompleteModal: document.getElementById('levelCompleteModal'),
+        levelCompleteTitle: document.getElementById('levelCompleteTitle'),
         levelCompleteTag: document.getElementById('levelCompleteTag'),
         levelCompleteStats: document.getElementById('levelCompleteStats'),
         btnNextLevel: document.getElementById('btnNextLevel'),
+        btnCompleteRetry: document.getElementById('btnCompleteRetry'),
         btnCompleteMenu: document.getElementById('btnCompleteMenu'),
         tutorialCard: document.getElementById('tutorialCard'),
         tutorialStepTag: document.getElementById('tutorialStepTag'),
@@ -1597,6 +1618,10 @@
         btnCredits: document.getElementById('btnCredits'),
         btnBackFromPlay: document.getElementById('btnBackFromPlay'),
         btnChooseAnotherLevel: document.getElementById('btnChooseAnotherLevel'),
+        btnPause: document.getElementById('btnPause'),
+        btnResume: document.getElementById('btnResume'),
+        btnPauseRestart: document.getElementById('btnPauseRestart'),
+        btnPauseMenu: document.getElementById('btnPauseMenu'),
         btnRetryGame: document.getElementById('btnRetryGame'),
         btnGameOverMenu: document.getElementById('btnGameOverMenu'),
         toggleDebug: document.getElementById('toggleDebug'),
@@ -1624,6 +1649,7 @@
     selectLevel(levelId) {
       const level = LEVELS.find((entry) => entry.id === Number(levelId)) || LEVELS[0];
       state.selectedLevel = level;
+      state.isPaused = false;
       AudioFX.startMusic();
       if (this.elements.activeLevelTag) {
         this.elements.activeLevelTag.textContent = `CHART 0${level.id} · BEARING 000°`;
@@ -1707,20 +1733,33 @@
     showGameOver() {
       if (this.elements.gameOverStats) {
         this.elements.gameOverStats.textContent =
-          `SCORE ${state.combo.score} · MATCHED ${state.measurement.matchedCount} · REJECTED ${state.measurement.rejectedCount} · BEST COMBO ${state.combo.best}`;
+          `FINAL SCORE ${state.combo.score} · HIGHEST COMBO ${state.combo.best} · CLEAN PASSES ${state.measurement.matchedCount}`;
       }
+      state.isPaused = false;
+      state.input.keys.clear();
+      state.input.isDraggingJaws = false;
+      if (state.canvas) state.canvas.style.cursor = 'default';
+      AudioFX.updateEngine(0, false);
       this.showOverlay('gameOverModal');
     },
 
     showLevelComplete() {
       const level = state.selectedLevel;
+      if (this.elements.levelCompleteTitle) {
+        this.elements.levelCompleteTitle.textContent = `Chart 0${level.id} Victory`;
+      }
       if (this.elements.levelCompleteTag) {
-        this.elements.levelCompleteTag.textContent = `CHART 0${level.id} COMPLETE`;
+        this.elements.levelCompleteTag.textContent = `${level.name.toUpperCase()} · VICTORY`;
       }
       if (this.elements.levelCompleteStats) {
         this.elements.levelCompleteStats.textContent =
-          `SCORE ${state.combo.score} · MATCHED ${state.measurement.matchedCount}/${level.goalMatches} · BEST COMBO ${state.combo.best} · TIME ${state.timer.remaining.toFixed(1)}s`;
+          `FINAL SCORE ${state.combo.score} · HIGHEST COMBO ${state.combo.best} · CLEAN PASSES ${state.measurement.matchedCount}/${level.goalMatches} · TIME LEFT ${state.timer.remaining.toFixed(1)}s`;
       }
+      state.isPaused = false;
+      state.input.keys.clear();
+      state.input.isDraggingJaws = false;
+      if (state.canvas) state.canvas.style.cursor = 'default';
+      AudioFX.updateEngine(0, false);
       this.showOverlay('levelCompleteModal');
     },
 
@@ -1747,11 +1786,16 @@
         this.pulseButton(el.btnCredits);
         this.showOverlay('creditsModal');
       });
-      el.btnBackFromPlay?.addEventListener('click', () => this.showOverlay('titleScreen'));
-      el.btnChooseAnotherLevel?.addEventListener('click', () => this.showOverlay('levelSelectScreen'));
+      el.btnBackFromPlay?.addEventListener('click', () => this.returnToMenu());
+      el.btnChooseAnotherLevel?.addEventListener('click', () => this.returnToCharts());
+      el.btnPause?.addEventListener('click', () => this.pauseGame());
+      el.btnResume?.addEventListener('click', () => this.resumeGame());
+      el.btnPauseRestart?.addEventListener('click', () => this.selectLevel(state.selectedLevel.id));
+      el.btnPauseMenu?.addEventListener('click', () => this.returnToMenu());
       el.btnRetryGame?.addEventListener('click', () => this.selectLevel(state.selectedLevel.id));
-      el.btnGameOverMenu?.addEventListener('click', () => this.showOverlay('titleScreen'));
-      el.btnCompleteMenu?.addEventListener('click', () => this.showOverlay('titleScreen'));
+      el.btnCompleteRetry?.addEventListener('click', () => this.selectLevel(state.selectedLevel.id));
+      el.btnGameOverMenu?.addEventListener('click', () => this.returnToMenu());
+      el.btnCompleteMenu?.addEventListener('click', () => this.returnToMenu());
       el.btnNextLevel?.addEventListener('click', () => {
         const nextId = state.selectedLevel.id < LEVELS.length ? state.selectedLevel.id + 1 : 1;
         this.selectLevel(nextId);
@@ -1795,9 +1839,27 @@
     },
 
     handleKeyDown(event) {
+      const key = event.key.toLowerCase();
+      if (event.repeat && (key === 'r' || key === 'p' || event.key === 'Escape')) return;
+      const sessionScreens = ['playPlaceholder', 'pauseModal', 'gameOverModal', 'levelCompleteModal'];
+      if (key === 'r' && sessionScreens.includes(state.currentScreen)) {
+        event.preventDefault();
+        this.selectLevel(state.selectedLevel.id);
+        return;
+      }
+      if ((key === 'p' || event.key === 'Escape') && state.currentScreen === 'playPlaceholder') {
+        event.preventDefault();
+        this.pauseGame();
+        return;
+      }
+      if ((key === 'p' || event.key === 'Escape') && state.currentScreen === 'pauseModal') {
+        event.preventDefault();
+        this.resumeGame();
+        return;
+      }
       if (event.key === 'Escape' && state.currentScreen !== 'titleScreen') {
         event.preventDefault();
-        this.showOverlay('titleScreen');
+        this.returnToMenu();
         return;
       }
 
@@ -1811,6 +1873,40 @@
           this.moveFocus(this.menuButtons, -1);
         }
       }
+    },
+
+    pauseGame() {
+      if (state.currentScreen !== 'playPlaceholder' || !state.timer.active) return;
+      state.isPaused = true;
+      state.input.keys.clear();
+      state.input.isDraggingJaws = false;
+      if (state.canvas) state.canvas.style.cursor = 'default';
+      AudioFX.updateEngine(0, false);
+      this.showOverlay('pauseModal');
+    },
+
+    resumeGame() {
+      if (state.currentScreen !== 'pauseModal' || !state.isPaused) return;
+      state.isPaused = false;
+      this.showOverlay('playPlaceholder');
+    },
+
+    returnToMenu() {
+      state.isPaused = false;
+      state.timer.active = false;
+      state.input.keys.clear();
+      state.input.isDraggingJaws = false;
+      if (state.canvas) state.canvas.style.cursor = 'default';
+      this.showOverlay('titleScreen');
+    },
+
+    returnToCharts() {
+      state.isPaused = false;
+      state.timer.active = false;
+      state.input.keys.clear();
+      state.input.isDraggingJaws = false;
+      if (state.canvas) state.canvas.style.cursor = 'default';
+      this.showOverlay('levelSelectScreen');
     },
 
     moveFocus(items, direction) {
@@ -1838,6 +1934,7 @@
         'instructionsModal',
         'settingsModal',
         'creditsModal',
+        'pauseModal',
         'gameOverModal',
         'levelCompleteModal',
       ];
@@ -1942,6 +2039,7 @@
 
       window.addEventListener('keydown', (e) => {
         const key = e.key.toLowerCase();
+        if (key === 'r' || key === 'p' || key === 'escape') return;
         if (
           state.currentScreen === 'playPlaceholder' &&
           ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)
@@ -2241,30 +2339,59 @@
 
     startRun() {
       const lvl = state.selectedLevel;
+      const c = state.caliper;
+      const m = state.measurement;
+      state.isPaused = false;
+      VisualFX.reset();
+      state.visualEffects.particles = [];
       state.timer.initial = lvl.initialTime || 60;
       state.timer.max = lvl.maxTime || 90;
       state.timer.remaining = state.timer.initial;
       state.timer.active = true;
       state.timer.warningMarks = new Set();
-      state.measurement.tolerance = lvl.tolerance || 3.5;
-      state.measurement.spawnInterval = lvl.spawnInterval || 2.6;
-      state.measurement.maxActive = lvl.maxActive || 4;
-      state.measurement.components = [];
-      state.measurement.pulses = [];
+      m.tolerance = lvl.tolerance || 3.5;
+      m.closeTolerance = 8.5;
+      m.spawnInterval = lvl.spawnInterval || 2.6;
+      m.maxActive = lvl.maxActive || 4;
+      m.components = [];
+      m.pulses = [];
       state.visualEffects.particles = [];
-      state.measurement.spawnTimer = 0.4;
-      state.measurement.matchedCount = 0;
-      state.measurement.rejectedCount = 0;
+      m.spawnTimer = 0.4;
+      m.matchedCount = 0;
+      m.rejectedCount = 0;
+      m.nextId = 1;
       state.combo.count = 0;
+      state.combo.best = 0;
       state.combo.multiplier = 1;
       state.combo.score = 0;
       state.combo.flashTimer = 0;
-      state.caliper.x = CONFIG.logicalWidth * 0.5;
-      state.caliper.y = CONFIG.logicalHeight * 0.5;
-      state.caliper.vx = 0;
-      state.caliper.vy = 0;
+      c.x = CONFIG.logicalWidth * 0.5;
+      c.y = CONFIG.logicalHeight * 0.5;
+      c.vx = 0;
+      c.vy = 0;
+      c.angle = -Math.PI / 2;
+      c.jawSpread = 38;
+      c.targetJawSpread = 38;
+      c.jawActive = false;
+      c.speed = 0;
+      c.matchState = 'idle';
+      c.onRoute = false;
+      state.input.keys.clear();
+      state.input.mouseX = CONFIG.logicalWidth * 0.5;
+      state.input.mouseY = CONFIG.logicalHeight * 0.5;
+      state.input.hasMouseMoved = false;
+      state.input.isDraggingJaws = false;
+      if (state.canvas) state.canvas.style.cursor = 'default';
+      state.input.dragStartX = 0;
+      state.input.dragStartJawSpread = 38;
       state.storms.active = [];
+      state.storms.spawnInterval = 9.0;
+      state.storms.maxStorms = 2;
+      state.storms.warningDuration = 2.2;
+      state.storms.activeDuration = 6.5;
+      state.storms.radius = 54;
       state.storms.spawnTimer = lvl.stormsEnabled === false ? 9999 : 5.5;
+      AudioFX.jawCooldown = 0;
       AudioFX.startEngine();
       UI.updateTimerHUD();
     },
@@ -2376,6 +2503,11 @@
     },
 
     update(dt) {
+      if (
+        state.isPaused ||
+        state.currentScreen === 'gameOverModal' ||
+        state.currentScreen === 'levelCompleteModal'
+      ) return;
       if (state.settings.animateCompass) {
         state.compassAngle += dt * 0.08;
       }
