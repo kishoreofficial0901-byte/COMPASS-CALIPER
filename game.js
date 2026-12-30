@@ -47,7 +47,8 @@
     frameCount: 0,
     fps: 0,
     compassAngle: 0,
-    currentScreen: 'title',
+    currentScreen: 'titleScreen',
+    selectedLevel: { id: 1, name: 'Calm Harbor' },
     settings: {
       showDebugOverlay: true,
       animateCompass: true,
@@ -451,43 +452,100 @@
   };
 
   /* -------------------------------------------------------------------------- */
-  /* UI Module (Title Screen & Modals)                                          */
+  /* UI Module (Main Menu, Modals & Keyboard Navigation)                        */
   /* -------------------------------------------------------------------------- */
+  const LEVELS = Object.freeze([
+    { id: 1, name: 'Calm Harbor' },
+    { id: 2, name: 'Tidal Strait' },
+    { id: 3, name: 'Siren Reef' },
+    { id: 4, name: 'Gale Meridian' },
+  ]);
+
   const UI = {
     elements: {},
+    menuButtons: [],
 
     init() {
       this.elements = {
         titleScreen: document.getElementById('titleScreen'),
+        levelSelectScreen: document.getElementById('levelSelectScreen'),
         playPlaceholder: document.getElementById('playPlaceholder'),
         instructionsModal: document.getElementById('instructionsModal'),
         settingsModal: document.getElementById('settingsModal'),
-        exitModal: document.getElementById('exitModal'),
+        creditsModal: document.getElementById('creditsModal'),
+        activeLevelTag: document.getElementById('activeLevelTag'),
+        activeLevelTitle: document.getElementById('activeLevelTitle'),
         btnPlay: document.getElementById('btnPlay'),
+        btnLevelSelect: document.getElementById('btnLevelSelect'),
         btnInstructions: document.getElementById('btnInstructions'),
         btnSettings: document.getElementById('btnSettings'),
-        btnExit: document.getElementById('btnExit'),
+        btnCredits: document.getElementById('btnCredits'),
         btnBackFromPlay: document.getElementById('btnBackFromPlay'),
+        btnChooseAnotherLevel: document.getElementById('btnChooseAnotherLevel'),
         toggleDebug: document.getElementById('toggleDebug'),
         toggleAnimateCompass: document.getElementById('toggleAnimateCompass'),
         toggleRhumbLines: document.getElementById('toggleRhumbLines'),
       };
 
+      this.menuButtons = Array.from(document.querySelectorAll('[data-menu-item]'));
       this.bindEvents();
+      this.focusFirstInScreen('titleScreen');
+    },
+
+    pulseButton(button) {
+      if (!button) return;
+      button.classList.add('is-pressed');
+      window.setTimeout(() => button.classList.remove('is-pressed'), 120);
+    },
+
+    selectLevel(levelId) {
+      const level = LEVELS.find((entry) => entry.id === Number(levelId)) || LEVELS[0];
+      state.selectedLevel = level;
+      if (this.elements.activeLevelTag) {
+        this.elements.activeLevelTag.textContent = `CHART 0${level.id} · BEARING 000°`;
+      }
+      if (this.elements.activeLevelTitle) {
+        this.elements.activeLevelTitle.textContent = level.name;
+      }
+      this.showOverlay('playPlaceholder');
     },
 
     bindEvents() {
       const el = this.elements;
 
-      el.btnPlay?.addEventListener('click', () => this.showOverlay('playPlaceholder'));
+      el.btnPlay?.addEventListener('click', () => {
+        this.pulseButton(el.btnPlay);
+        this.selectLevel(state.selectedLevel.id);
+      });
+      el.btnLevelSelect?.addEventListener('click', () => {
+        this.pulseButton(el.btnLevelSelect);
+        this.showOverlay('levelSelectScreen');
+      });
+      el.btnInstructions?.addEventListener('click', () => {
+        this.pulseButton(el.btnInstructions);
+        this.showOverlay('instructionsModal');
+      });
+      el.btnSettings?.addEventListener('click', () => {
+        this.pulseButton(el.btnSettings);
+        this.showOverlay('settingsModal');
+      });
+      el.btnCredits?.addEventListener('click', () => {
+        this.pulseButton(el.btnCredits);
+        this.showOverlay('creditsModal');
+      });
       el.btnBackFromPlay?.addEventListener('click', () => this.showOverlay('titleScreen'));
-      el.btnInstructions?.addEventListener('click', () => this.showOverlay('instructionsModal'));
-      el.btnSettings?.addEventListener('click', () => this.showOverlay('settingsModal'));
-      el.btnExit?.addEventListener('click', () => this.showOverlay('exitModal'));
+      el.btnChooseAnotherLevel?.addEventListener('click', () => this.showOverlay('levelSelectScreen'));
 
       document.querySelectorAll('[data-close-modal]').forEach((button) => {
         button.addEventListener('click', () => {
+          this.pulseButton(button);
           this.showOverlay('titleScreen');
+        });
+      });
+
+      document.querySelectorAll('.level-card[data-level]').forEach((card) => {
+        card.addEventListener('click', () => {
+          this.selectLevel(card.dataset.level);
         });
       });
 
@@ -500,15 +558,54 @@
       el.toggleRhumbLines?.addEventListener('change', (e) => {
         state.settings.showRhumbLines = e.target.checked;
       });
+
+      window.addEventListener('keydown', (event) => this.handleKeyDown(event));
+    },
+
+    handleKeyDown(event) {
+      if (event.key === 'Escape' && state.currentScreen !== 'titleScreen') {
+        event.preventDefault();
+        this.showOverlay('titleScreen');
+        return;
+      }
+
+      if (state.currentScreen === 'titleScreen' && this.menuButtons.length > 0) {
+        const key = event.key.toLowerCase();
+        if (event.key === 'ArrowDown' || key === 's') {
+          event.preventDefault();
+          this.moveFocus(this.menuButtons, 1);
+        } else if (event.key === 'ArrowUp' || key === 'w') {
+          event.preventDefault();
+          this.moveFocus(this.menuButtons, -1);
+        }
+      }
+    },
+
+    moveFocus(items, direction) {
+      const activeIndex = items.indexOf(document.activeElement);
+      const nextIndex = activeIndex === -1
+        ? 0
+        : (activeIndex + direction + items.length) % items.length;
+      items[nextIndex]?.focus();
+    },
+
+    focusFirstInScreen(screenKey) {
+      const node = this.elements[screenKey];
+      if (!node) return;
+      const firstFocusable = node.querySelector('button, input, [tabindex="0"]');
+      if (firstFocusable) {
+        window.requestAnimationFrame(() => firstFocusable.focus({ preventScroll: true }));
+      }
     },
 
     showOverlay(targetKey) {
       const overlayKeys = [
         'titleScreen',
+        'levelSelectScreen',
         'playPlaceholder',
         'instructionsModal',
         'settingsModal',
-        'exitModal',
+        'creditsModal',
       ];
 
       overlayKeys.forEach((key) => {
@@ -518,6 +615,7 @@
       });
 
       state.currentScreen = targetKey;
+      this.focusFirstInScreen(targetKey);
     },
   };
 

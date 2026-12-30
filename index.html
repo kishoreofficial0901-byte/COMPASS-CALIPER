@@ -21,7 +21,7 @@
             INSTRUMENT NO. G0763
             <span class="tag-rule"></span>
           </p>
-          <h1 class="game-title">COMPASS<br />CALIPER</h1>
+          <h1 class="game-title">G0763:<br />COMPASS CALIPER</h1>
           <p class="game-subtitle">Precision Maritime Navigation</p>
 
           <div class="brass-divider" aria-hidden="true">
@@ -30,40 +30,87 @@
             <span class="divider-line"></span>
           </div>
 
-          <nav class="menu-actions" aria-label="Game Menu">
-            <button type="button" class="nav-btn nav-btn--primary" id="btnPlay">
+          <nav class="menu-actions" id="mainMenuNav" aria-label="Game Menu">
+            <button type="button" class="nav-btn nav-btn--primary" id="btnPlay" data-menu-item>
               <span class="btn-index">I</span>
-              <span class="btn-label">Play</span>
+              <span class="btn-label">Play Game</span>
             </button>
-            <button type="button" class="nav-btn" id="btnInstructions">
+            <button type="button" class="nav-btn" id="btnLevelSelect" data-menu-item>
               <span class="btn-index">II</span>
+              <span class="btn-label">Level Selection</span>
+            </button>
+            <button type="button" class="nav-btn" id="btnInstructions" data-menu-item>
+              <span class="btn-index">III</span>
               <span class="btn-label">Instructions</span>
             </button>
-            <button type="button" class="nav-btn" id="btnSettings">
-              <span class="btn-index">III</span>
+            <button type="button" class="nav-btn" id="btnSettings" data-menu-item>
+              <span class="btn-index">IV</span>
               <span class="btn-label">Settings</span>
             </button>
-            <button type="button" class="nav-btn nav-btn--danger" id="btnExit">
-              <span class="btn-index">IV</span>
-              <span class="btn-label">Exit</span>
+            <button type="button" class="nav-btn" id="btnCredits" data-menu-item>
+              <span class="btn-index">V</span>
+              <span class="btn-label">Credits</span>
             </button>
           </nav>
 
+          <p class="menu-hint">USE ↑↓ / W·S TO NAVIGATE · ENTER TO SELECT · ESC TO RETURN</p>
           <p class="chart-footnote">CHART REF. 41°N · 071°W &nbsp;|&nbsp; DESKTOP EDITION</p>
+        </div>
+      </section>
+
+      <!-- Level Selection Screen -->
+      <section class="screen-overlay screen-overlay--hidden" id="levelSelectScreen" role="dialog" aria-modal="true" aria-labelledby="levelSelectTitle">
+        <div class="modal-card modal-card--wide">
+          <div class="modal-header">
+            <p class="instrument-tag">SEA CHART ARCHIVE</p>
+            <h2 class="modal-title" id="levelSelectTitle">Level Selection</h2>
+          </div>
+          <div class="level-grid" id="levelGrid">
+            <button type="button" class="level-card" data-level="1">
+              <span class="level-num">CHART 01</span>
+              <span class="level-name">Calm Harbor</span>
+              <span class="level-meta">DIFFICULTY: I · UNLOCKED</span>
+            </button>
+            <button type="button" class="level-card" data-level="2">
+              <span class="level-num">CHART 02</span>
+              <span class="level-name">Tidal Strait</span>
+              <span class="level-meta">DIFFICULTY: II · UNLOCKED</span>
+            </button>
+            <button type="button" class="level-card" data-level="3">
+              <span class="level-num">CHART 03</span>
+              <span class="level-name">Siren Reef</span>
+              <span class="level-meta">DIFFICULTY: III · UNLOCKED</span>
+            </button>
+            <button type="button" class="level-card" data-level="4">
+              <span class="level-num">CHART 04</span>
+              <span class="level-name">Gale Meridian</span>
+              <span class="level-meta">DIFFICULTY: IV · UNLOCKED</span>
+            </button>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="nav-btn" data-close-modal="levelSelectScreen">
+              <span class="btn-label">Back to Menu</span>
+            </button>
+          </div>
         </div>
       </section>
 
       <!-- Active Play Placeholder Overlay -->
       <section class="screen-overlay screen-overlay--hidden" id="playPlaceholder" aria-label="Chart Ready">
         <div class="modal-card modal-card--compact">
-          <p class="instrument-tag">STANDBY · BEARING 000°</p>
-          <h2 class="modal-title">Chart Ready</h2>
+          <p class="instrument-tag" id="activeLevelTag">CHART 01 · BEARING 000°</p>
+          <h2 class="modal-title" id="activeLevelTitle">Calm Harbor</h2>
           <p class="modal-copy">
             The navigation table and rendering engine are initialized. Gameplay mechanics will be mounted here.
           </p>
-          <button type="button" class="nav-btn nav-btn--primary" id="btnBackFromPlay">
-            <span class="btn-label">Return to Title</span>
-          </button>
+          <div class="modal-footer modal-footer--center">
+            <button type="button" class="nav-btn" id="btnChooseAnotherLevel">
+              <span class="btn-label">Level Selection</span>
+            </button>
+            <button type="button" class="nav-btn nav-btn--primary" id="btnBackFromPlay">
+              <span class="btn-label">Return to Title</span>
+            </button>
+          </div>
         </div>
       </section>
 
@@ -127,17 +174,32 @@
         </div>
       </section>
 
-      <!-- Exit Notice Modal -->
-      <section class="screen-overlay screen-overlay--hidden" id="exitModal" role="dialog" aria-modal="true" aria-labelledby="exitTitle">
-        <div class="modal-card modal-card--compact">
-          <p class="instrument-tag">LOGOFF</p>
-          <h2 class="modal-title" id="exitTitle">Leave Chart?</h2>
-          <p class="modal-copy">
-            Desktop browsers prevent scripts from closing tabs directly. You may close this tab or return to the main menu.
-          </p>
+      <!-- Credits Modal -->
+      <section class="screen-overlay screen-overlay--hidden" id="creditsModal" role="dialog" aria-modal="true" aria-labelledby="creditsTitle">
+        <div class="modal-card">
+          <div class="modal-header">
+            <p class="instrument-tag">SHIP'S LEDGER</p>
+            <h2 class="modal-title" id="creditsTitle">Credits</h2>
+          </div>
+          <div class="modal-body">
+            <ul class="brief-list">
+              <li>
+                <span class="brief-key">PROJECT</span>
+                <span><strong>G0763: Compass Caliper</strong> — 2D HTML5 Canvas Precision Arcade Game</span>
+              </li>
+              <li>
+                <span class="brief-key">ENGINE</span>
+                <span>Vanilla HTML5, CSS3 &amp; JavaScript with procedural Canvas 2D rendering</span>
+              </li>
+              <li>
+                <span class="brief-key">DESIGN</span>
+                <span>Cartographer Sea-Chart &amp; Brass Mechanical Navigation UI</span>
+              </li>
+            </ul>
+          </div>
           <div class="modal-footer">
-            <button type="button" class="nav-btn" data-close-modal="exitModal">
-              <span class="btn-label">Return to Title</span>
+            <button type="button" class="nav-btn" data-close-modal="creditsModal">
+              <span class="btn-label">Back to Menu</span>
             </button>
           </div>
         </div>
