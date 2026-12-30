@@ -73,6 +73,16 @@
       targetJawSpread: 38,
       jawActive: false,
       speed: 0,
+      matchState: 'idle', // 'idle' | 'close' | 'locked'
+    },
+    measurement: {
+      components: [],
+      pulses: [],
+      spawnTimer: 0.6,
+      matchedCount: 0,
+      tolerance: 3.5,
+      closeTolerance: 8.5,
+      nextId: 1,
     },
   };
 
@@ -374,6 +384,9 @@
         this.drawSortingStation(ctx, station, currentState.compassAngle);
       });
 
+      // Layer 3.5: Incoming measurable components & match pulses
+      this.drawMeasurementComponents(ctx, currentState.measurement);
+
       // Layer 4: Azimuth-Needle Caliper (central playable vehicle)
       this.drawAzimuthCaliper(ctx, currentState.caliper);
 
@@ -381,6 +394,83 @@
       if (currentState.settings.showDebugOverlay) {
         this.drawDebugOverlay(ctx, currentState);
       }
+    },
+
+    drawMeasurementComponents(ctx, measurement) {
+      measurement.components.forEach((comp) => {
+        const halfW = comp.targetJaw;
+        const isLocked = comp.matchState === 'locked';
+        const isClose = comp.matchState === 'close';
+        const strokeColor = isLocked ? '#4fd1a5' : isClose ? '#e6c274' : '#4f9da6';
+
+        ctx.save();
+        ctx.translate(comp.x, comp.y);
+
+        // Component guide ring
+        ctx.strokeStyle = strokeColor;
+        ctx.globalAlpha = isLocked ? 0.9 : 0.45;
+        ctx.lineWidth = isLocked ? 2 : 1.25;
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(22, halfW + 10), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+
+        // Horizontal machined body spanning exact target jaw width
+        ctx.fillStyle = '#182b38';
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = 1.5;
+        ctx.fillRect(-halfW, -10, halfW * 2, 20);
+        ctx.strokeRect(-halfW, -10, halfW * 2, 20);
+
+        // End flanges (exact visual width markers for jaws)
+        ctx.fillStyle = isLocked ? '#4fd1a5' : '#e6c274';
+        ctx.fillRect(-halfW - 3, -15, 6, 30);
+        ctx.fillRect(halfW - 3, -15, 6, 30);
+
+        // Center calibration tick
+        ctx.strokeStyle = 'rgba(235, 225, 202, 0.7)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, -10);
+        ctx.lineTo(0, 10);
+        ctx.stroke();
+
+        // Target measurement label
+        ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = isLocked ? '#4fd1a5' : '#ebe1ca';
+        ctx.fillText(`${comp.label} · ${(halfW * 0.5).toFixed(1)} NM`, 0, -24);
+
+        // Lock progress ring when within tolerance
+        if (comp.lockProgress > 0) {
+          ctx.strokeStyle = '#4fd1a5';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, 0, Math.max(26, halfW + 14), -Math.PI / 2, -Math.PI / 2 + comp.lockProgress * Math.PI * 2);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      });
+
+      // Match confirmation ripple pulses
+      measurement.pulses.forEach((p) => {
+        ctx.save();
+        ctx.strokeStyle = p.color;
+        ctx.globalAlpha = Math.max(0, 1 - p.age / p.duration);
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.radius + p.age * 110, 0, Math.PI * 2);
+        ctx.stroke();
+
+        if (p.label) {
+          ctx.font = '700 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = p.color;
+          ctx.fillText(p.label, p.x, p.y - 26 - p.age * 28);
+        }
+        ctx.restore();
+      });
     },
 
     drawAzimuthCaliper(ctx, caliper) {
@@ -517,8 +607,16 @@
       ctx.save();
       ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
       ctx.textAlign = 'center';
-      ctx.fillStyle = jawActive ? colors.brassBright : 'rgba(235, 225, 202, 0.8)';
-      ctx.fillText(`JAW ${(jawSpread * 0.5).toFixed(1)} NM`, x, y + 52);
+      const readoutColor = caliper.matchState === 'locked'
+        ? '#4fd1a5'
+        : caliper.matchState === 'close'
+          ? colors.brassBright
+          : jawActive
+            ? colors.brassBright
+            : 'rgba(235, 225, 202, 0.85)';
+      ctx.fillStyle = readoutColor;
+      const statusSuffix = caliper.matchState === 'locked' ? ' · MATCH' : '';
+      ctx.fillText(`JAW ${(jawSpread * 0.5).toFixed(1)} NM${statusSuffix}`, x, y + 52);
       ctx.restore();
     },
 
@@ -837,7 +935,7 @@
       ctx.fillStyle = 'rgba(158, 176, 189, 0.72)';
 
       const deg = (((currentState.compassAngle * 180) / Math.PI) % 360 + 360) % 360;
-      const text = `BRG ${deg.toFixed(1)}°  |  ${currentState.fps.toFixed(0)} FPS  |  ${CONFIG.logicalWidth}x${CONFIG.logicalHeight}`;
+      const text = `MATCHED ${currentState.measurement.matchedCount}  |  BRG ${deg.toFixed(1)}°  |  ${currentState.fps.toFixed(0)} FPS`;
       ctx.fillText(text, w - m - 16, CONFIG.logicalHeight - m - 14);
 
       ctx.restore();
@@ -1199,11 +1297,114 @@
       c.jawActive = Math.abs(jawDiff) > 0.35;
     },
 
+    spawnComponent() {
+      const m = state.measurement;
+      const labels = ['GEAR', 'FLANGE', 'BEARING', 'COUPLER'];
+      const targetJaw = Math.round((22 + Math.random() * 48) * 2) / 2; // 22..70
+      const side = Math.floor(Math.random() * 4);
+      let x = 640;
+      let y = 360;
+      if (side === 0) { x = 220 + Math.random() * 840; y = 90; }
+      else if (side === 1) { x = 1190; y = 140 + Math.random() * 440; }
+      else if (side === 2) { x = 220 + Math.random() * 840; y = 630; }
+      else { x = 90; y = 140 + Math.random() * 440; }
+
+      const dx = 640 - x;
+      const dy = 360 - y;
+      const dist = Math.hypot(dx, dy) || 1;
+      const speed = 34 + Math.random() * 18;
+
+      m.components.push({
+        id: m.nextId++,
+        label: labels[Math.floor(Math.random() * labels.length)],
+        x,
+        y,
+        vx: (dx / dist) * speed,
+        vy: (dy / dist) * speed,
+        targetJaw,
+        matchState: 'idle',
+        lockProgress: 0,
+      });
+    },
+
+    updateMeasurement(dt) {
+      const m = state.measurement;
+      const c = state.caliper;
+      const isPlaying = state.currentScreen === 'playPlaceholder';
+
+      // Update expanding feedback pulses
+      m.pulses.forEach((p) => { p.age += dt; });
+      m.pulses = m.pulses.filter((p) => p.age < p.duration);
+
+      if (!isPlaying) {
+        c.matchState = 'idle';
+        return;
+      }
+
+      // Keep up to 3 incoming components drifting gently toward center
+      m.spawnTimer -= dt;
+      if (m.spawnTimer <= 0 && m.components.length < 3) {
+        this.spawnComponent();
+        m.spawnTimer = 2.4;
+      }
+
+      let bestState = 'idle';
+      const remaining = [];
+
+      for (const comp of m.components) {
+        comp.x += comp.vx * dt;
+        comp.y += comp.vy * dt;
+
+        // Softly slow near chart center so players can calibrate calmly
+        const distCenter = Math.hypot(comp.x - 640, comp.y - 360);
+        if (distCenter < 180) {
+          comp.vx *= Math.exp(-0.35 * dt);
+          comp.vy *= Math.exp(-0.35 * dt);
+        }
+
+        const distToCaliper = Math.hypot(comp.x - c.x, comp.y - c.y);
+        const jawError = Math.abs(c.jawSpread - comp.targetJaw);
+        const inRange = distToCaliper <= Math.max(76, comp.targetJaw + 36);
+
+        if (inRange && jawError <= m.tolerance) {
+          comp.matchState = 'locked';
+          comp.lockProgress = Math.min(1, comp.lockProgress + dt * 2.8);
+          bestState = 'locked';
+        } else if (inRange && jawError <= m.closeTolerance) {
+          comp.matchState = 'close';
+          comp.lockProgress = Math.max(0, comp.lockProgress - dt * 1.6);
+          if (bestState !== 'locked') bestState = 'close';
+        } else {
+          comp.matchState = 'idle';
+          comp.lockProgress = Math.max(0, comp.lockProgress - dt * 2.0);
+        }
+
+        if (comp.lockProgress >= 1) {
+          m.matchedCount += 1;
+          m.pulses.push({
+            x: comp.x,
+            y: comp.y,
+            radius: Math.max(20, comp.targetJaw * 0.8),
+            age: 0,
+            duration: 0.65,
+            color: '#4fd1a5',
+            label: `MATCHED ${(comp.targetJaw * 0.5).toFixed(1)} NM`,
+          });
+        } else {
+          remaining.push(comp);
+        }
+      }
+
+      m.components = remaining;
+      c.matchState = bestState;
+    },
+
     update(dt) {
       if (state.settings.animateCompass) {
         state.compassAngle += dt * 0.08;
       }
       this.updateCaliper(dt);
+      this.updateMeasurement(dt);
     },
   };
 
