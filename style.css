@@ -367,18 +367,84 @@ body {
 /* -------------------------------------------------------------------------- */
 .chart-hud {
   position: absolute;
-  top: 44px;
-  left: 48px;
-  right: 48px;
+  inset: 40px 44px 42px 44px;
   display: flex;
-  align-items: center;
+  flex-direction: column;
   justify-content: space-between;
   pointer-events: none;
   transition: opacity 0.22s ease, visibility 0.22s ease;
 }
 
+.hud-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hud-center-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hud-sep {
+  color: rgba(230, 194, 116, 0.45);
+}
+
+.hud-val {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--parchment);
+}
+
+.hud-storm {
+  border-color: var(--crimson);
+  background: rgba(122, 45, 37, 0.72);
+}
+
+.hud-storm-text {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #ffb0a8;
+}
+
+.hud-bottom-right {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.hud-telemetry {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 14px;
+  background: rgba(11, 20, 28, 0.82);
+  border: 1px solid rgba(201, 156, 71, 0.45);
+  border-radius: 2px;
+  backdrop-filter: blur(3px);
+}
+
+.hud-tel-item {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.hud-val.is-locked {
+  color: #4fd1a5;
+}
+
+.hud-val.is-close {
+  color: var(--brass-bright);
+}
+
 .chart-hud .hud-pill,
-.chart-hud .hud-actions {
+.chart-hud .hud-actions,
+.chart-hud .hud-telemetry {
   pointer-events: auto;
 }
 

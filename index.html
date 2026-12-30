@@ -97,17 +97,56 @@
 
       <!-- Active Chart HUD (single-screen view, unobstructed canvas) -->
       <section class="chart-hud screen-overlay--hidden" id="playPlaceholder" aria-label="Active Sea Chart">
-        <div class="hud-pill hud-pill--left">
-          <span class="hud-tag" id="activeLevelTag">CHART 01</span>
-          <span class="hud-title" id="activeLevelTitle">Calm Harbor</span>
+        <div class="hud-row">
+          <div class="hud-pill hud-pill--left">
+            <span class="hud-tag" id="activeLevelTag">CHART 01</span>
+            <span class="hud-title" id="activeLevelTitle">Calm Harbor</span>
+            <span class="hud-sep">·</span>
+            <span class="hud-tag" id="hudProgress">0 / 5</span>
+          </div>
+          <div class="hud-center-group">
+            <div class="hud-pill hud-timer" id="hudTimer" aria-live="off">
+              <span class="hud-tag">TIME</span>
+              <span class="hud-time-value" id="hudTimeValue">60.0s</span>
+            </div>
+            <div class="hud-pill hud-storm screen-overlay--hidden" id="hudStormBadge">
+              <span class="hud-storm-text" id="hudStormText">▲ STORM</span>
+            </div>
+          </div>
+          <div class="hud-actions">
+            <div class="hud-pill">
+              <span class="hud-tag">SCORE</span>
+              <span class="hud-val" id="hudScore">0</span>
+              <span class="hud-sep">·</span>
+              <span class="hud-tag" id="hudCombo">×0 · 1×</span>
+            </div>
+            <button type="button" class="hud-btn" id="btnChooseAnotherLevel">Charts</button>
+            <button type="button" class="hud-btn hud-btn--accent" id="btnBackFromPlay">Menu</button>
+          </div>
         </div>
-        <div class="hud-pill hud-timer" id="hudTimer" aria-live="off">
-          <span class="hud-tag">TIME</span>
-          <span class="hud-time-value" id="hudTimeValue">60.0s</span>
-        </div>
-        <div class="hud-actions">
-          <button type="button" class="hud-btn" id="btnChooseAnotherLevel">Charts</button>
-          <button type="button" class="hud-btn hud-btn--accent" id="btnBackFromPlay">Menu</button>
+        <div class="hud-bottom-right">
+          <div class="hud-telemetry">
+            <div class="hud-tel-item">
+              <span class="hud-tag">JAW</span>
+              <span class="hud-val" id="hudJaw">19.0 NM</span>
+            </div>
+            <div class="hud-tel-item">
+              <span class="hud-tag">REQ</span>
+              <span class="hud-val" id="hudReq">—</span>
+            </div>
+            <div class="hud-tel-item">
+              <span class="hud-tag">ACC</span>
+              <span class="hud-val" id="hudAccuracy">READY</span>
+            </div>
+            <div class="hud-tel-item">
+              <span class="hud-tag">NODE</span>
+              <span class="hud-val" id="hudNode">HUB</span>
+            </div>
+            <div class="hud-tel-item">
+              <span class="hud-tag">STATUS</span>
+              <span class="hud-val" id="hudStatus">ACTIVE</span>
+            </div>
+          </div>
         </div>
       </section>
 

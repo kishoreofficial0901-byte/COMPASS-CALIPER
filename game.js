@@ -1417,6 +1417,16 @@
         btnDismissTutorial: document.getElementById('btnDismissTutorial'),
         hudTimer: document.getElementById('hudTimer'),
         hudTimeValue: document.getElementById('hudTimeValue'),
+        hudProgress: document.getElementById('hudProgress'),
+        hudScore: document.getElementById('hudScore'),
+        hudCombo: document.getElementById('hudCombo'),
+        hudStormBadge: document.getElementById('hudStormBadge'),
+        hudStormText: document.getElementById('hudStormText'),
+        hudJaw: document.getElementById('hudJaw'),
+        hudReq: document.getElementById('hudReq'),
+        hudAccuracy: document.getElementById('hudAccuracy'),
+        hudNode: document.getElementById('hudNode'),
+        hudStatus: document.getElementById('hudStatus'),
         activeLevelTag: document.getElementById('activeLevelTag'),
         activeLevelTitle: document.getElementById('activeLevelTitle'),
         btnPlay: document.getElementById('btnPlay'),
@@ -1464,6 +1474,66 @@
       const remaining = Math.max(0, state.timer.remaining);
       valueEl.textContent = `${remaining.toFixed(1)}s`;
       pillEl.classList.toggle('is-warning', remaining <= 10);
+      this.updateFullHUD();
+    },
+
+    updateFullHUD() {
+      const el = this.elements;
+      if (el.hudProgress) {
+        el.hudProgress.textContent = `${state.measurement.matchedCount} / ${state.selectedLevel.goalMatches || 5}`;
+      }
+      if (el.hudScore) el.hudScore.textContent = `${state.combo.score}`;
+      if (el.hudCombo) el.hudCombo.textContent = `×${state.combo.count} · ${state.combo.multiplier}×`;
+      if (el.hudJaw) el.hudJaw.textContent = `${(state.caliper.jawSpread * 0.5).toFixed(1)} NM`;
+
+      // Nearest incoming component for required width readout
+      let nearest = null;
+      let nearestDistSq = Infinity;
+      for (const comp of state.measurement.components) {
+        const dSq = Collision.distSq(comp.x, comp.y, state.caliper.x, state.caliper.y);
+        if (dSq < nearestDistSq) {
+          nearestDistSq = dSq;
+          nearest = comp;
+        }
+      }
+      if (el.hudReq) {
+        el.hudReq.textContent = nearest ? `${(nearest.targetJaw * 0.5).toFixed(1)} NM` : '—';
+      }
+
+      if (el.hudAccuracy) {
+        const ms = state.caliper.matchState;
+        el.hudAccuracy.textContent = ms === 'locked' ? 'LOCKED' : ms === 'close' ? 'CLOSE' : 'READY';
+        el.hudAccuracy.classList.toggle('is-locked', ms === 'locked');
+        el.hudAccuracy.classList.toggle('is-close', ms === 'close');
+      }
+
+      // Nearest sorting node readout
+      const stations = state.selectedLevel.advancedChart
+        ? SORTING_STATIONS.concat(EXTRA_SORTING_NODES)
+        : SORTING_STATIONS;
+      let nodeCode = 'HUB';
+      for (const st of stations) {
+        if (Collision.distSq(state.caliper.x, state.caliper.y, st.x, st.y) <= st.radius * st.radius * 1.4) {
+          nodeCode = st.code;
+          break;
+        }
+      }
+      if (el.hudNode) el.hudNode.textContent = nodeCode;
+
+      if (el.hudStatus) {
+        el.hudStatus.textContent = state.timer.active ? 'ACTIVE' : 'STANDBY';
+      }
+
+      if (el.hudStormBadge && el.hudStormText) {
+        const activeStorms = state.storms.active;
+        if (activeStorms.length > 0) {
+          const hasActive = activeStorms.some((st) => st.phase === 'active');
+          el.hudStormText.textContent = hasActive ? `▲ ${activeStorms.length} STORM ACTIVE` : '▲ STORM WARNING';
+          el.hudStormBadge.classList.remove('screen-overlay--hidden');
+        } else {
+          el.hudStormBadge.classList.add('screen-overlay--hidden');
+        }
+      }
     },
 
     showGameOver() {
