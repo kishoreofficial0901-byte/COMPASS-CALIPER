@@ -94,6 +94,12 @@
       score: 0,
       flashTimer: 0,
     },
+    timer: {
+      initial: 60,
+      max: 90,
+      remaining: 60,
+      active: false,
+    },
   };
 
   /* -------------------------------------------------------------------------- */
@@ -1129,6 +1135,10 @@
         instructionsModal: document.getElementById('instructionsModal'),
         settingsModal: document.getElementById('settingsModal'),
         creditsModal: document.getElementById('creditsModal'),
+        gameOverModal: document.getElementById('gameOverModal'),
+        gameOverStats: document.getElementById('gameOverStats'),
+        hudTimer: document.getElementById('hudTimer'),
+        hudTimeValue: document.getElementById('hudTimeValue'),
         activeLevelTag: document.getElementById('activeLevelTag'),
         activeLevelTitle: document.getElementById('activeLevelTitle'),
         btnPlay: document.getElementById('btnPlay'),
@@ -1138,6 +1148,8 @@
         btnCredits: document.getElementById('btnCredits'),
         btnBackFromPlay: document.getElementById('btnBackFromPlay'),
         btnChooseAnotherLevel: document.getElementById('btnChooseAnotherLevel'),
+        btnRetryGame: document.getElementById('btnRetryGame'),
+        btnGameOverMenu: document.getElementById('btnGameOverMenu'),
         toggleDebug: document.getElementById('toggleDebug'),
         toggleAnimateCompass: document.getElementById('toggleAnimateCompass'),
         toggleRhumbLines: document.getElementById('toggleRhumbLines'),
@@ -1163,7 +1175,25 @@
       if (this.elements.activeLevelTitle) {
         this.elements.activeLevelTitle.textContent = level.name;
       }
+      Game.startRun();
       this.showOverlay('playPlaceholder');
+    },
+
+    updateTimerHUD() {
+      const valueEl = this.elements.hudTimeValue;
+      const pillEl = this.elements.hudTimer;
+      if (!valueEl || !pillEl) return;
+      const remaining = Math.max(0, state.timer.remaining);
+      valueEl.textContent = `${remaining.toFixed(1)}s`;
+      pillEl.classList.toggle('is-warning', remaining <= 10);
+    },
+
+    showGameOver() {
+      if (this.elements.gameOverStats) {
+        this.elements.gameOverStats.textContent =
+          `SCORE ${state.combo.score} · MATCHED ${state.measurement.matchedCount} · REJECTED ${state.measurement.rejectedCount} · BEST COMBO ${state.combo.best}`;
+      }
+      this.showOverlay('gameOverModal');
     },
 
     bindEvents() {
@@ -1191,6 +1221,8 @@
       });
       el.btnBackFromPlay?.addEventListener('click', () => this.showOverlay('titleScreen'));
       el.btnChooseAnotherLevel?.addEventListener('click', () => this.showOverlay('levelSelectScreen'));
+      el.btnRetryGame?.addEventListener('click', () => this.selectLevel(state.selectedLevel.id));
+      el.btnGameOverMenu?.addEventListener('click', () => this.showOverlay('titleScreen'));
 
       document.querySelectorAll('[data-close-modal]').forEach((button) => {
         button.addEventListener('click', () => {
@@ -1262,6 +1294,7 @@
         'instructionsModal',
         'settingsModal',
         'creditsModal',
+        'gameOverModal',
       ];
 
       overlayKeys.forEach((key) => {
@@ -1573,6 +1606,9 @@
           const points = 100 * state.combo.multiplier;
           state.combo.score += points;
           state.combo.flashTimer = 0.35;
+          const timeBonus = 2.0 + state.combo.multiplier * 0.75;
+          state.timer.remaining = Math.min(state.timer.max, state.timer.remaining + timeBonus);
+          UI.updateTimerHUD();
           AudioFX.onCleanPass(state.combo.count);
           m.pulses.push({
             x: comp.x,
@@ -1581,7 +1617,7 @@
             age: 0,
             duration: state.combo.count >= 5 ? 0.8 : 0.65,
             color: state.combo.count >= 5 ? '#e6c274' : '#4fd1a5',
-            label: `+${points} (${state.combo.multiplier}×)`,
+            label: `+${points} (${state.combo.multiplier}×) +${timeBonus.toFixed(1)}s`,
           });
         } else {
           remaining.push(comp);
@@ -1592,12 +1628,45 @@
       c.matchState = bestState;
     },
 
+    startRun() {
+      state.timer.remaining = state.timer.initial;
+      state.timer.active = true;
+      state.measurement.components = [];
+      state.measurement.pulses = [];
+      state.measurement.spawnTimer = 0.4;
+      state.measurement.matchedCount = 0;
+      state.measurement.rejectedCount = 0;
+      state.combo.count = 0;
+      state.combo.multiplier = 1;
+      state.combo.score = 0;
+      state.combo.flashTimer = 0;
+      state.caliper.x = CONFIG.logicalWidth * 0.5;
+      state.caliper.y = CONFIG.logicalHeight * 0.5;
+      state.caliper.vx = 0;
+      state.caliper.vy = 0;
+      UI.updateTimerHUD();
+    },
+
+    updateTimer(dt) {
+      if (state.currentScreen !== 'playPlaceholder' || !state.timer.active) return;
+
+      state.timer.remaining = Math.max(0, state.timer.remaining - dt);
+      UI.updateTimerHUD();
+
+      if (state.timer.remaining <= 0) {
+        state.timer.active = false;
+        AudioFX.onReject();
+        UI.showGameOver();
+      }
+    },
+
     update(dt) {
       if (state.settings.animateCompass) {
         state.compassAngle += dt * 0.08;
       }
       this.updateCaliper(dt);
       this.updateMeasurement(dt);
+      this.updateTimer(dt);
     },
   };
 

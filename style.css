@@ -393,6 +393,28 @@ body {
   backdrop-filter: blur(3px);
 }
 
+.hud-timer {
+  min-width: 118px;
+  justify-content: center;
+}
+
+.hud-time-value {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--parchment);
+}
+
+.hud-timer.is-warning {
+  border-color: var(--crimson);
+  box-shadow: 0 0 14px rgba(201, 84, 72, 0.42);
+}
+
+.hud-timer.is-warning .hud-time-value {
+  color: #ff9a8f;
+}
+
 .hud-tag {
   font-family: var(--font-mono);
   font-size: 11px;
