@@ -74,6 +74,7 @@
       jawActive: false,
       speed: 0,
       matchState: 'idle', // 'idle' | 'close' | 'locked'
+      onRoute: false,
     },
     measurement: {
       components: [],
@@ -168,6 +169,68 @@
     onStormWarning() {
       this.playTone(290, 0.16, 'triangle', 0.05);
       window.setTimeout(() => this.playTone(220, 0.22, 'triangle', 0.05), 140);
+    },
+  };
+
+  /* -------------------------------------------------------------------------- */
+  /* Lightweight 2D Collision Module (Squared-Distance Math)                    */
+  /* -------------------------------------------------------------------------- */
+  const Collision = {
+    distSq(ax, ay, bx, by) {
+      const dx = ax - bx;
+      const dy = ay - by;
+      return dx * dx + dy * dy;
+    },
+
+    circleOverlap(ax, ay, ar, bx, by, br) {
+      const sum = ar + br;
+      return this.distSq(ax, ay, bx, by) <= sum * sum;
+    },
+
+    pointToSegmentDistSq(px, py, x1, y1, x2, y2) {
+      const vx = x2 - x1;
+      const vy = y2 - y1;
+      const lenSq = vx * vx + vy * vy || 1;
+      const t = Math.max(0, Math.min(1, ((px - x1) * vx + (py - y1) * vy) / lenSq));
+      const cx = x1 + t * vx;
+      const cy = y1 + t * vy;
+      return this.distSq(px, py, cx, cy);
+    },
+
+    isOnActiveRoute(x, y, paths, threshold = 24) {
+      const threshSq = threshold * threshold;
+      for (let i = 0; i < paths.length; i += 1) {
+        const p = paths[i];
+        if (this.pointToSegmentDistSq(x, y, p.from.x, p.from.y, p.to.x, p.to.y) <= threshSq) {
+          return true;
+        }
+      }
+      return false;
+    },
+
+    separateComponents(components) {
+      for (let i = 0; i < components.length; i += 1) {
+        const a = components[i];
+        const ra = Math.max(20, a.targetJaw * 0.72);
+        for (let j = i + 1; j < components.length; j += 1) {
+          const b = components[j];
+          const rb = Math.max(20, b.targetJaw * 0.72);
+          const minDist = ra + rb;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dSq = dx * dx + dy * dy;
+          if (dSq > 0 && dSq < minDist * minDist) {
+            const d = Math.sqrt(dSq);
+            const overlap = (minDist - d) * 0.5;
+            const nx = dx / d;
+            const ny = dy / d;
+            a.x -= nx * overlap;
+            a.y -= ny * overlap;
+            b.x += nx * overlap;
+            b.y += ny * overlap;
+          }
+        }
+      }
     },
   };
 
@@ -1758,6 +1821,12 @@
       const diff = Math.atan2(Math.sin(targetAngle - c.angle), Math.cos(targetAngle - c.angle));
       c.angle += diff * Math.min(1, dt * 10);
 
+      // Track whether the caliper is aligned on an active navigation route
+      const activePaths = state.selectedLevel.advancedChart
+        ? NAVIGATION_PATHS.concat(EXTRA_NAVIGATION_PATHS)
+        : NAVIGATION_PATHS;
+      c.onRoute = Collision.isOnActiveRoute(c.x, c.y, activePaths, 28);
+
       // Smoothly interpolate jaw spread
       const jawDiff = c.targetJawSpread - c.jawSpread;
       c.jawSpread += jawDiff * Math.min(1, dt * 14);
@@ -1823,6 +1892,9 @@
         m.spawnTimer = m.spawnInterval;
       }
 
+      // Prevent incoming components from overlapping awkwardly
+      Collision.separateComponents(m.components);
+
       let bestState = 'idle';
       const remaining = [];
 
@@ -1833,16 +1905,16 @@
         comp.y += comp.vy * dt;
 
         // Softly slow near chart center so players can calibrate calmly
-        const distCenter = Math.hypot(comp.x - 640, comp.y - 360);
-        if (distCenter < 180) {
+        if (Collision.distSq(comp.x, comp.y, 640, 360) < 180 * 180) {
           comp.vx *= Math.exp(-0.35 * dt);
           comp.vy *= Math.exp(-0.35 * dt);
         }
 
-        const distToCaliper = Math.hypot(comp.x - c.x, comp.y - c.y);
+        const rangeRadius = Math.max(76, comp.targetJaw + 36);
+        const distSqToCaliper = Collision.distSq(comp.x, comp.y, c.x, c.y);
         const jawError = Math.abs(c.jawSpread - comp.targetJaw);
-        const inRange = distToCaliper <= Math.max(76, comp.targetJaw + 36);
-        const directHit = distToCaliper <= 38;
+        const inRange = distSqToCaliper <= rangeRadius * rangeRadius;
+        const directHit = distSqToCaliper <= 38 * 38;
 
         if (inRange && jawError <= m.tolerance) {
           comp.matchState = 'locked';
