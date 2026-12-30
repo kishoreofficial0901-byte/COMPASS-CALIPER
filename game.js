@@ -221,6 +221,16 @@
     { from: { x: 1030, y: 520 }, to: { x: 640, y: 360 }, bearing: '298°' },
   ]);
 
+  const EXTRA_SORTING_NODES = Object.freeze([
+    { id: 'NR', code: 'STN-E', label: 'NORTH · RELAY', x: 640, y: 120, radius: 52, accent: '#e6c274' },
+    { id: 'SR', code: 'STN-F', label: 'SOUTH · RELAY', x: 640, y: 600, radius: 52, accent: '#4f9da6' },
+  ]);
+
+  const EXTRA_NAVIGATION_PATHS = Object.freeze([
+    { from: { x: 640, y: 120 }, to: { x: 640, y: 360 }, bearing: '180°' },
+    { from: { x: 640, y: 600 }, to: { x: 640, y: 360 }, bearing: '000°' },
+  ]);
+
   const COMPONENT_TYPES = Object.freeze([
     { key: 'GEAR', label: 'GEAR', color: '#e6c274', shape: 'gear', minJaw: 24, maxJaw: 44, speed: 34 },
     { key: 'FLANGE', label: 'FLANGE', color: '#4f9da6', shape: 'flange', minJaw: 34, maxJaw: 56, speed: 30 },
@@ -323,8 +333,12 @@
     },
 
     drawNavigationPaths(ctx) {
+      const paths = state.selectedLevel.advancedChart
+        ? NAVIGATION_PATHS.concat(EXTRA_NAVIGATION_PATHS)
+        : NAVIGATION_PATHS;
+
       ctx.save();
-      NAVIGATION_PATHS.forEach((path) => {
+      paths.forEach((path) => {
         // Dashed route line between sorting station and central compass hub
         ctx.strokeStyle = 'rgba(230, 194, 116, 0.28)';
         ctx.lineWidth = 1.5;
@@ -472,7 +486,10 @@
       this.drawCompassRose(ctx, CONFIG.logicalWidth * 0.5, CONFIG.logicalHeight * 0.5, 168, currentState.compassAngle);
 
       // Layer 3: Mechanical sorting stations (separate from background)
-      SORTING_STATIONS.forEach((station) => {
+      const stations = currentState.selectedLevel.advancedChart
+        ? SORTING_STATIONS.concat(EXTRA_SORTING_NODES)
+        : SORTING_STATIONS;
+      stations.forEach((station) => {
         this.drawSortingStation(ctx, station, currentState.compassAngle);
       });
 
@@ -1269,13 +1286,15 @@
     {
       id: 2,
       name: 'Tidal Strait',
-      goalMatches: 8,
+      goalMatches: 10,
       initialTime: 60,
       maxTime: 90,
-      tolerance: 3.8,
-      spawnInterval: 2.6,
-      maxActive: 3,
+      tolerance: 3.5,
+      spawnInterval: 2.1,
+      maxActive: 4,
+      speedMult: 1.2,
       stormsEnabled: true,
+      advancedChart: true,
       allowedTypes: ['GEAR', 'FLANGE', 'BEARING'],
       guided: false,
     },
@@ -1752,9 +1771,13 @@
         ? COMPONENT_TYPES.filter((t) => allowed.includes(t.key))
         : COMPONENT_TYPES;
       const type = pool[Math.floor(Math.random() * pool.length)] || COMPONENT_TYPES[0];
-      const routeIndex = Math.floor(Math.random() * NAVIGATION_PATHS.length);
-      const route = NAVIGATION_PATHS[routeIndex];
+      const activePaths = state.selectedLevel.advancedChart
+        ? NAVIGATION_PATHS.concat(EXTRA_NAVIGATION_PATHS)
+        : NAVIGATION_PATHS;
+      const routeIndex = Math.floor(Math.random() * activePaths.length);
+      const route = activePaths[routeIndex];
       const targetJaw = Math.round((type.minJaw + Math.random() * (type.maxJaw - type.minJaw)) * 2) / 2;
+      const speedMult = state.selectedLevel.speedMult || 1;
 
       const dx = route.to.x - route.from.x;
       const dy = route.to.y - route.from.y;
@@ -1769,8 +1792,8 @@
         routeIndex,
         x: route.from.x,
         y: route.from.y,
-        vx: (dx / dist) * type.speed,
-        vy: (dy / dist) * type.speed,
+        vx: (dx / dist) * type.speed * speedMult,
+        vy: (dy / dist) * type.speed * speedMult,
         targetJaw,
         matchState: 'idle',
         lockProgress: 0,
