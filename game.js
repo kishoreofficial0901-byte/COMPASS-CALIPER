@@ -54,6 +54,23 @@
       animateCompass: true,
       showRhumbLines: true,
     },
+    input: {
+      keys: new Set(),
+      mouseX: 640,
+      mouseY: 360,
+      hasMouseMoved: false,
+    },
+    caliper: {
+      x: 640,
+      y: 360,
+      vx: 0,
+      vy: 0,
+      angle: -Math.PI / 2,
+      jawSpread: 38,
+      targetJawSpread: 38,
+      jawActive: false,
+      speed: 0,
+    },
   };
 
   /* -------------------------------------------------------------------------- */
@@ -354,10 +371,152 @@
         this.drawSortingStation(ctx, station, currentState.compassAngle);
       });
 
-      // Layer 4: Telemetry / Debug overlay
+      // Layer 4: Azimuth-Needle Caliper (central playable vehicle)
+      this.drawAzimuthCaliper(ctx, currentState.caliper);
+
+      // Layer 5: Telemetry / Debug overlay
       if (currentState.settings.showDebugOverlay) {
         this.drawDebugOverlay(ctx, currentState);
       }
+    },
+
+    drawAzimuthCaliper(ctx, caliper) {
+      const { x, y, angle, jawSpread, jawActive, speed } = caliper;
+      const { colors } = CONFIG;
+
+      ctx.save();
+      ctx.translate(x, y);
+
+      // Ground contact shadow
+      ctx.save();
+      ctx.translate(4, 6);
+      ctx.rotate(angle + Math.PI / 2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, Math.max(36, jawSpread + 12), 26, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.rotate(angle + Math.PI / 2);
+
+      // Subtle motion glow under chassis when moving
+      if (speed > 12) {
+        const glowAlpha = Math.min(0.45, speed / 420);
+        ctx.strokeStyle = `rgba(79, 157, 166, ${glowAlpha.toFixed(2)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 40, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // 1. Graduated Vernier Main Beam (crossbar)
+      const beamHalfW = Math.max(58, jawSpread + 18);
+      ctx.fillStyle = '#1f2e3a';
+      ctx.strokeStyle = colors.brass;
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(-beamHalfW, -8, beamHalfW * 2, 16);
+      ctx.strokeRect(-beamHalfW, -8, beamHalfW * 2, 16);
+
+      // Measurement tick markings along beam
+      ctx.strokeStyle = 'rgba(235, 225, 202, 0.72)';
+      ctx.lineWidth = 1;
+      for (let tx = -beamHalfW + 6; tx <= beamHalfW - 6; tx += 8) {
+        const major = Math.abs(Math.round(tx)) % 16 === 0;
+        ctx.beginPath();
+        ctx.moveTo(tx, -8);
+        ctx.lineTo(tx, major ? -1 : -4);
+        ctx.stroke();
+      }
+
+      // 2. Adjustable Vernier Jaws (left & right symmetrical sliding arms)
+      const drawJaw = (dir) => {
+        const jx = dir * jawSpread;
+        ctx.save();
+        ctx.fillStyle = jawActive ? '#e6c274' : '#c99c47';
+        ctx.strokeStyle = '#14110b';
+        ctx.lineWidth = 1.25;
+
+        ctx.beginPath();
+        ctx.moveTo(jx, -10);
+        ctx.lineTo(jx + dir * 10, -10);
+        ctx.lineTo(jx + dir * 6, -44);
+        ctx.lineTo(jx - dir * 3, -52);
+        ctx.lineTo(jx - dir * 4, -10);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        // Jaw slider collar
+        ctx.fillStyle = '#253947';
+        ctx.strokeStyle = colors.brassBright;
+        ctx.lineWidth = 1;
+        ctx.fillRect(jx - 6, -11, 12, 22);
+        ctx.strokeRect(jx - 6, -11, 12, 22);
+        ctx.restore();
+      };
+      drawJaw(-1);
+      drawJaw(1);
+
+      // 3. Central Mechanical Chassis (brass & dark steel housing)
+      ctx.fillStyle = '#12222d';
+      ctx.strokeStyle = colors.brassBright;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner azimuth ring
+      ctx.strokeStyle = 'rgba(79, 157, 166, 0.6)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, 0, 16, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Corner rivets on center ring
+      for (let i = 0; i < 4; i += 1) {
+        const a = Math.PI * 0.25 + (i * Math.PI) / 2;
+        ctx.fillStyle = colors.brassBright;
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * 19, Math.sin(a) * 19, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 4. Central Azimuth Needle
+      ctx.fillStyle = colors.crimson;
+      ctx.beginPath();
+      ctx.moveTo(0, -34);
+      ctx.lineTo(5, 0);
+      ctx.lineTo(-5, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = colors.parchment;
+      ctx.beginPath();
+      ctx.moveTo(0, 22);
+      ctx.lineTo(4, 0);
+      ctx.lineTo(-4, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      // Center pivot cap
+      ctx.fillStyle = colors.brassBright;
+      ctx.strokeStyle = '#0c1822';
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.arc(0, 0, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.restore();
+
+      // Live vernier measurement readout below vehicle
+      ctx.save();
+      ctx.font = '600 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = jawActive ? colors.brassBright : 'rgba(235, 225, 202, 0.8)';
+      ctx.fillText(`JAW ${(jawSpread * 0.5).toFixed(1)} NM`, x, y + 52);
+      ctx.restore();
     },
 
     drawSortingStation(ctx, station, rotation) {
@@ -903,12 +1062,104 @@
       window.addEventListener('resize', () => {
         CanvasModule.resize();
       });
+
+      window.addEventListener('keydown', (e) => {
+        state.input.keys.add(e.key.toLowerCase());
+      });
+
+      window.addEventListener('keyup', (e) => {
+        state.input.keys.delete(e.key.toLowerCase());
+      });
+
+      window.addEventListener('blur', () => {
+        state.input.keys.clear();
+      });
+
+      state.canvas?.addEventListener('mousemove', (e) => {
+        const rect = state.canvas.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+        state.input.mouseX = ((e.clientX - rect.left) / rect.width) * CONFIG.logicalWidth;
+        state.input.mouseY = ((e.clientY - rect.top) / rect.height) * CONFIG.logicalHeight;
+        state.input.hasMouseMoved = true;
+      });
+
+      state.canvas?.addEventListener('wheel', (e) => {
+        if (state.currentScreen !== 'playPlaceholder') return;
+        e.preventDefault();
+        state.caliper.targetJawSpread = Math.min(
+          78,
+          Math.max(18, state.caliper.targetJawSpread - Math.sign(e.deltaY) * 4)
+        );
+      }, { passive: false });
+    },
+
+    updateCaliper(dt) {
+      const c = state.caliper;
+      const keys = state.input.keys;
+
+      // Only accept driving input when on the active chart screen
+      const isPlaying = state.currentScreen === 'playPlaceholder';
+      let ix = 0;
+      let iy = 0;
+
+      if (isPlaying) {
+        if (keys.has('w') || keys.has('arrowup')) iy -= 1;
+        if (keys.has('s') || keys.has('arrowdown')) iy += 1;
+        if (keys.has('a') || keys.has('arrowleft')) ix -= 1;
+        if (keys.has('d') || keys.has('arrowright')) ix += 1;
+
+        // Adjustable Vernier Jaws via Q/E or [ / ]
+        const jawRate = 72;
+        if (keys.has('e') || keys.has(']')) {
+          c.targetJawSpread = Math.min(78, c.targetJawSpread + jawRate * dt);
+        }
+        if (keys.has('q') || keys.has('[')) {
+          c.targetJawSpread = Math.max(18, c.targetJawSpread - jawRate * dt);
+        }
+      }
+
+      if (ix !== 0 || iy !== 0) {
+        const len = Math.hypot(ix, iy);
+        ix /= len;
+        iy /= len;
+      }
+
+      const accel = 980;
+      const damping = Math.exp(-5.2 * dt);
+      c.vx = (c.vx + ix * accel * dt) * damping;
+      c.vy = (c.vy + iy * accel * dt) * damping;
+      c.speed = Math.hypot(c.vx, c.vy);
+
+      c.x += c.vx * dt;
+      c.y += c.vy * dt;
+
+      // Keep vehicle inside the chart border margins
+      const pad = CONFIG.borderMargin + 48;
+      c.x = Math.max(pad, Math.min(CONFIG.logicalWidth - pad, c.x));
+      c.y = Math.max(pad, Math.min(CONFIG.logicalHeight - pad, c.y));
+
+      // Smoothly orient azimuth needle toward mouse (when active) or velocity
+      let targetAngle = c.angle;
+      if (isPlaying && state.input.hasMouseMoved) {
+        targetAngle = Math.atan2(state.input.mouseY - c.y, state.input.mouseX - c.x);
+      } else if (c.speed > 18) {
+        targetAngle = Math.atan2(c.vy, c.vx);
+      }
+
+      const diff = Math.atan2(Math.sin(targetAngle - c.angle), Math.cos(targetAngle - c.angle));
+      c.angle += diff * Math.min(1, dt * 10);
+
+      // Smoothly interpolate jaw spread
+      const jawDiff = c.targetJawSpread - c.jawSpread;
+      c.jawSpread += jawDiff * Math.min(1, dt * 14);
+      c.jawActive = Math.abs(jawDiff) > 0.35;
     },
 
     update(dt) {
       if (state.settings.animateCompass) {
         state.compassAngle += dt * 0.08;
       }
+      this.updateCaliper(dt);
     },
   };
 
