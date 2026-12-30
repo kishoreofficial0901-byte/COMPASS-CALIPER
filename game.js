@@ -485,15 +485,44 @@
       // Layer 4: Azimuth-Needle Caliper (central playable vehicle)
       this.drawAzimuthCaliper(ctx, currentState.caliper);
 
-      // Layer 4.5: Combo HUD badge
+      // Layer 4.5: Combo HUD badge & Level 1 guided hint
       if (currentState.combo.count > 0 || currentState.combo.score > 0) {
         this.drawComboBadge(ctx, currentState.combo);
+      }
+      if (currentState.currentScreen === 'playPlaceholder' && currentState.selectedLevel.guided) {
+        this.drawGuidedHint(ctx, currentState);
       }
 
       // Layer 5: Telemetry / Debug overlay
       if (currentState.settings.showDebugOverlay) {
         this.drawDebugOverlay(ctx, currentState);
       }
+    },
+
+    drawGuidedHint(ctx, currentState) {
+      const done = currentState.measurement.matchedCount;
+      const goal = currentState.selectedLevel.goalMatches || 5;
+      let hint = 'STEP 1: Move with WASD / Arrow Keys toward an incoming part';
+      if (done === 1) {
+        hint = 'STEP 2: Adjust Vernier Jaws (Left-Drag / Wheel / Q·E) to match target width';
+      } else if (done === 2) {
+        hint = 'STEP 3: Keep jaws aligned for a Clean Pass — earn Combo & Bonus Time!';
+      } else if (done >= 3) {
+        hint = `PROGRESS: ${done}/${goal} Clean Passes completed — stay calm & precise`;
+      }
+
+      ctx.save();
+      ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(11, 20, 28, 0.8)';
+      ctx.fillRect(CONFIG.logicalWidth * 0.5 - 270, CONFIG.logicalHeight - 86, 540, 28);
+      ctx.strokeStyle = 'rgba(230, 194, 116, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(CONFIG.logicalWidth * 0.5 - 270, CONFIG.logicalHeight - 86, 540, 28);
+      ctx.fillStyle = '#e6c274';
+      ctx.fillText(hint, CONFIG.logicalWidth * 0.5, CONFIG.logicalHeight - 72);
+      ctx.restore();
     },
 
     drawComboBadge(ctx, combo) {
@@ -1201,10 +1230,58 @@
   /* UI Module (Main Menu, Modals & Keyboard Navigation)                        */
   /* -------------------------------------------------------------------------- */
   const LEVELS = Object.freeze([
-    { id: 1, name: 'Calm Harbor' },
-    { id: 2, name: 'Tidal Strait' },
-    { id: 3, name: 'Siren Reef' },
-    { id: 4, name: 'Gale Meridian' },
+    {
+      id: 1,
+      name: 'Calm Harbor',
+      goalMatches: 5,
+      initialTime: 75,
+      maxTime: 95,
+      tolerance: 5.0,
+      spawnInterval: 3.2,
+      maxActive: 2,
+      stormsEnabled: false,
+      allowedTypes: ['GEAR', 'FLANGE'],
+      guided: true,
+    },
+    {
+      id: 2,
+      name: 'Tidal Strait',
+      goalMatches: 8,
+      initialTime: 60,
+      maxTime: 90,
+      tolerance: 3.8,
+      spawnInterval: 2.6,
+      maxActive: 3,
+      stormsEnabled: true,
+      allowedTypes: ['GEAR', 'FLANGE', 'BEARING'],
+      guided: false,
+    },
+    {
+      id: 3,
+      name: 'Siren Reef',
+      goalMatches: 12,
+      initialTime: 55,
+      maxTime: 85,
+      tolerance: 3.2,
+      spawnInterval: 2.2,
+      maxActive: 4,
+      stormsEnabled: true,
+      allowedTypes: ['GEAR', 'FLANGE', 'BEARING', 'COUPLER'],
+      guided: false,
+    },
+    {
+      id: 4,
+      name: 'Gale Meridian',
+      goalMatches: 15,
+      initialTime: 50,
+      maxTime: 80,
+      tolerance: 2.8,
+      spawnInterval: 1.9,
+      maxActive: 4,
+      stormsEnabled: true,
+      allowedTypes: ['GEAR', 'FLANGE', 'BEARING', 'COUPLER'],
+      guided: false,
+    },
   ]);
 
   const UI = {
@@ -1221,6 +1298,11 @@
         creditsModal: document.getElementById('creditsModal'),
         gameOverModal: document.getElementById('gameOverModal'),
         gameOverStats: document.getElementById('gameOverStats'),
+        levelCompleteModal: document.getElementById('levelCompleteModal'),
+        levelCompleteTag: document.getElementById('levelCompleteTag'),
+        levelCompleteStats: document.getElementById('levelCompleteStats'),
+        btnNextLevel: document.getElementById('btnNextLevel'),
+        btnCompleteMenu: document.getElementById('btnCompleteMenu'),
         hudTimer: document.getElementById('hudTimer'),
         hudTimeValue: document.getElementById('hudTimeValue'),
         activeLevelTag: document.getElementById('activeLevelTag'),
@@ -1280,6 +1362,18 @@
       this.showOverlay('gameOverModal');
     },
 
+    showLevelComplete() {
+      const level = state.selectedLevel;
+      if (this.elements.levelCompleteTag) {
+        this.elements.levelCompleteTag.textContent = `CHART 0${level.id} COMPLETE`;
+      }
+      if (this.elements.levelCompleteStats) {
+        this.elements.levelCompleteStats.textContent =
+          `SCORE ${state.combo.score} · MATCHED ${state.measurement.matchedCount}/${level.goalMatches} · BEST COMBO ${state.combo.best} · TIME ${state.timer.remaining.toFixed(1)}s`;
+      }
+      this.showOverlay('levelCompleteModal');
+    },
+
     bindEvents() {
       const el = this.elements;
 
@@ -1307,6 +1401,11 @@
       el.btnChooseAnotherLevel?.addEventListener('click', () => this.showOverlay('levelSelectScreen'));
       el.btnRetryGame?.addEventListener('click', () => this.selectLevel(state.selectedLevel.id));
       el.btnGameOverMenu?.addEventListener('click', () => this.showOverlay('titleScreen'));
+      el.btnCompleteMenu?.addEventListener('click', () => this.showOverlay('titleScreen'));
+      el.btnNextLevel?.addEventListener('click', () => {
+        const nextId = state.selectedLevel.id < LEVELS.length ? state.selectedLevel.id + 1 : 1;
+        this.selectLevel(nextId);
+      });
 
       document.querySelectorAll('[data-close-modal]').forEach((button) => {
         button.addEventListener('click', () => {
@@ -1379,6 +1478,7 @@
         'settingsModal',
         'creditsModal',
         'gameOverModal',
+        'levelCompleteModal',
       ];
 
       overlayKeys.forEach((key) => {
@@ -1581,7 +1681,11 @@
 
     spawnComponent() {
       const m = state.measurement;
-      const type = COMPONENT_TYPES[Math.floor(Math.random() * COMPONENT_TYPES.length)];
+      const allowed = state.selectedLevel.allowedTypes;
+      const pool = allowed
+        ? COMPONENT_TYPES.filter((t) => allowed.includes(t.key))
+        : COMPONENT_TYPES;
+      const type = pool[Math.floor(Math.random() * pool.length)] || COMPONENT_TYPES[0];
       const routeIndex = Math.floor(Math.random() * NAVIGATION_PATHS.length);
       const route = NAVIGATION_PATHS[routeIndex];
       const targetJaw = Math.round((type.minJaw + Math.random() * (type.maxJaw - type.minJaw)) * 2) / 2;
@@ -1703,6 +1807,11 @@
             color: state.combo.count >= 5 ? '#e6c274' : '#4fd1a5',
             label: `+${points} (${state.combo.multiplier}×) +${timeBonus.toFixed(1)}s`,
           });
+          if (state.selectedLevel.goalMatches && m.matchedCount >= state.selectedLevel.goalMatches) {
+            state.timer.active = false;
+            AudioFX.onComboMilestone();
+            UI.showLevelComplete();
+          }
         } else {
           remaining.push(comp);
         }
@@ -1713,8 +1822,14 @@
     },
 
     startRun() {
+      const lvl = state.selectedLevel;
+      state.timer.initial = lvl.initialTime || 60;
+      state.timer.max = lvl.maxTime || 90;
       state.timer.remaining = state.timer.initial;
       state.timer.active = true;
+      state.measurement.tolerance = lvl.tolerance || 3.5;
+      state.measurement.spawnInterval = lvl.spawnInterval || 2.6;
+      state.measurement.maxActive = lvl.maxActive || 4;
       state.measurement.components = [];
       state.measurement.pulses = [];
       state.measurement.spawnTimer = 0.4;
@@ -1729,7 +1844,7 @@
       state.caliper.vx = 0;
       state.caliper.vy = 0;
       state.storms.active = [];
-      state.storms.spawnTimer = 5.5;
+      state.storms.spawnTimer = lvl.stormsEnabled === false ? 9999 : 5.5;
       UI.updateTimerHUD();
     },
 
@@ -1737,6 +1852,7 @@
       const s = state.storms;
       const c = state.caliper;
       if (state.currentScreen !== 'playPlaceholder' || !state.timer.active) return;
+      if (state.selectedLevel.stormsEnabled === false) return;
 
       s.spawnTimer -= dt;
       if (s.spawnTimer <= 0 && s.active.length < s.maxStorms) {

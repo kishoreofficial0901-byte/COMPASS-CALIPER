@@ -130,6 +130,25 @@
         </div>
       </section>
 
+      <!-- Level Complete Modal -->
+      <section class="screen-overlay screen-overlay--hidden" id="levelCompleteModal" role="dialog" aria-modal="true" aria-labelledby="levelCompleteTitle">
+        <div class="modal-card modal-card--compact">
+          <p class="instrument-tag" id="levelCompleteTag">CHART 01 COMPLETE</p>
+          <h2 class="modal-title" id="levelCompleteTitle">Navigation Cleared</h2>
+          <p class="modal-copy" id="levelCompleteStats">
+            SCORE 0 · MATCHED 0 · BEST COMBO 0 · TIME LEFT 0.0s
+          </p>
+          <div class="modal-footer modal-footer--center">
+            <button type="button" class="nav-btn" id="btnCompleteMenu">
+              <span class="btn-label">Menu</span>
+            </button>
+            <button type="button" class="nav-btn nav-btn--primary" id="btnNextLevel">
+              <span class="btn-label">Next Chart</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
       <!-- Instructions Modal -->
       <section class="screen-overlay screen-overlay--hidden" id="instructionsModal" role="dialog" aria-modal="true" aria-labelledby="instructionsTitle">
         <div class="modal-card">
