@@ -8,10 +8,140 @@
 </head>
 <body>
   <main class="app-shell">
-    <div class="canvas-frame">
+    <div class="canvas-frame" id="canvasFrame">
       <canvas id="gameCanvas" width="1280" height="720" aria-label="G0763: Compass Caliper Canvas">
         Your browser does not support the HTML5 Canvas element.
       </canvas>
+
+      <!-- Title Screen Overlay -->
+      <section class="screen-overlay" id="titleScreen" aria-label="Main Menu">
+        <div class="title-panel">
+          <p class="instrument-tag">
+            <span class="tag-rule"></span>
+            INSTRUMENT NO. G0763
+            <span class="tag-rule"></span>
+          </p>
+          <h1 class="game-title">COMPASS<br />CALIPER</h1>
+          <p class="game-subtitle">Precision Maritime Navigation</p>
+
+          <div class="brass-divider" aria-hidden="true">
+            <span class="divider-line"></span>
+            <span class="divider-diamond"></span>
+            <span class="divider-line"></span>
+          </div>
+
+          <nav class="menu-actions" aria-label="Game Menu">
+            <button type="button" class="nav-btn nav-btn--primary" id="btnPlay">
+              <span class="btn-index">I</span>
+              <span class="btn-label">Play</span>
+            </button>
+            <button type="button" class="nav-btn" id="btnInstructions">
+              <span class="btn-index">II</span>
+              <span class="btn-label">Instructions</span>
+            </button>
+            <button type="button" class="nav-btn" id="btnSettings">
+              <span class="btn-index">III</span>
+              <span class="btn-label">Settings</span>
+            </button>
+            <button type="button" class="nav-btn nav-btn--danger" id="btnExit">
+              <span class="btn-index">IV</span>
+              <span class="btn-label">Exit</span>
+            </button>
+          </nav>
+
+          <p class="chart-footnote">CHART REF. 41°N · 071°W &nbsp;|&nbsp; DESKTOP EDITION</p>
+        </div>
+      </section>
+
+      <!-- Active Play Placeholder Overlay -->
+      <section class="screen-overlay screen-overlay--hidden" id="playPlaceholder" aria-label="Chart Ready">
+        <div class="modal-card modal-card--compact">
+          <p class="instrument-tag">STANDBY · BEARING 000°</p>
+          <h2 class="modal-title">Chart Ready</h2>
+          <p class="modal-copy">
+            The navigation table and rendering engine are initialized. Gameplay mechanics will be mounted here.
+          </p>
+          <button type="button" class="nav-btn nav-btn--primary" id="btnBackFromPlay">
+            <span class="btn-label">Return to Title</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- Instructions Modal -->
+      <section class="screen-overlay screen-overlay--hidden" id="instructionsModal" role="dialog" aria-modal="true" aria-labelledby="instructionsTitle">
+        <div class="modal-card">
+          <div class="modal-header">
+            <p class="instrument-tag">NAVIGATION BRIEF</p>
+            <h2 class="modal-title" id="instructionsTitle">Instructions</h2>
+          </div>
+          <div class="modal-body">
+            <ul class="brief-list">
+              <li>
+                <span class="brief-key">01</span>
+                <span><strong>Bearing &amp; Alignment:</strong> Track the compass rose and Vernier degree ticks along the outer brass border.</span>
+              </li>
+              <li>
+                <span class="brief-key">02</span>
+                <span><strong>Precision Timing:</strong> Compass Caliper is designed as a high-precision arcade challenge—every degree counts.</span>
+              </li>
+              <li>
+                <span class="brief-key">03</span>
+                <span><strong>Controls:</strong> Keyboard and mouse controls will be bound in the gameplay module.</span>
+              </li>
+            </ul>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="nav-btn" data-close-modal="instructionsModal">
+              <span class="btn-label">Close Brief</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Settings Modal -->
+      <section class="screen-overlay screen-overlay--hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+        <div class="modal-card">
+          <div class="modal-header">
+            <p class="instrument-tag">CALIBRATION</p>
+            <h2 class="modal-title" id="settingsTitle">Settings</h2>
+          </div>
+          <div class="modal-body settings-list">
+            <label class="setting-row">
+              <span>Show Debug Telemetry</span>
+              <input type="checkbox" id="toggleDebug" checked />
+            </label>
+            <label class="setting-row">
+              <span>Animate Compass Rose</span>
+              <input type="checkbox" id="toggleAnimateCompass" checked />
+            </label>
+            <label class="setting-row">
+              <span>Show Rhumb Lines</span>
+              <input type="checkbox" id="toggleRhumbLines" checked />
+            </label>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="nav-btn" data-close-modal="settingsModal">
+              <span class="btn-label">Done</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Exit Notice Modal -->
+      <section class="screen-overlay screen-overlay--hidden" id="exitModal" role="dialog" aria-modal="true" aria-labelledby="exitTitle">
+        <div class="modal-card modal-card--compact">
+          <p class="instrument-tag">LOGOFF</p>
+          <h2 class="modal-title" id="exitTitle">Leave Chart?</h2>
+          <p class="modal-copy">
+            Desktop browsers prevent scripts from closing tabs directly. You may close this tab or return to the main menu.
+          </p>
+          <div class="modal-footer">
+            <button type="button" class="nav-btn" data-close-modal="exitModal">
+              <span class="btn-label">Return to Title</span>
+            </button>
+          </div>
+        </div>
+      </section>
     </div>
   </main>
 

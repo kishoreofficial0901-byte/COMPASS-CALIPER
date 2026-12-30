@@ -1,6 +1,6 @@
 /**
  * G0763: Compass Caliper
- * Initial 2D HTML5 Canvas foundation (no gameplay implemented yet).
+ * 2D HTML5 Canvas foundation with cartographer sea-chart visual identity.
  */
 (() => {
   'use strict';
@@ -14,17 +14,21 @@
     logicalWidth: 1280,
     logicalHeight: 720,
     maxDeltaSeconds: 0.05,
-    gridSpacing: 40,
+    gridSpacing: 64,
+    borderMargin: 28,
     colors: Object.freeze({
-      background: '#121b26',
-      gridMinor: 'rgba(143, 163, 184, 0.06)',
-      gridMajor: 'rgba(143, 163, 184, 0.14)',
-      accent: '#e0b354',
-      textPrimary: '#e6edf3',
-      textMuted: '#8fa3b8',
-    }),
-    debug: Object.freeze({
-      showOverlay: true,
+      oceanDeep: '#0c1822',
+      oceanCenter: '#162b3a',
+      gridMinor: 'rgba(158, 176, 189, 0.06)',
+      gridMajor: 'rgba(158, 176, 189, 0.14)',
+      rhumbLine: 'rgba(79, 157, 166, 0.12)',
+      brass: '#c99c47',
+      brassBright: '#e6c274',
+      brassDim: 'rgba(201, 156, 71, 0.32)',
+      parchment: '#ebe1ca',
+      textMuted: '#9eb0bd',
+      crimson: '#c95448',
+      teal: '#4f9da6',
     }),
   });
 
@@ -42,6 +46,13 @@
     deltaTime: 0,
     frameCount: 0,
     fps: 0,
+    compassAngle: 0,
+    currentScreen: 'title',
+    settings: {
+      showDebugOverlay: true,
+      animateCompass: true,
+      showRhumbLines: true,
+    },
   };
 
   /* -------------------------------------------------------------------------- */
@@ -73,126 +84,440 @@
 
       canvas.width = Math.round(CONFIG.logicalWidth * dpr);
       canvas.height = Math.round(CONFIG.logicalHeight * dpr);
-
-      // Reset transform and scale so all drawing uses logical coordinates.
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    },
-
-    clear(color = CONFIG.colors.background) {
-      const { ctx } = state;
-      ctx.fillStyle = color;
-      ctx.fillRect(0, 0, CONFIG.logicalWidth, CONFIG.logicalHeight);
     },
   };
 
   /* -------------------------------------------------------------------------- */
-  /* Renderer Module                                                            */
+  /* Renderer Module (Cartographer Sea-Chart & Brass Mechanics)                 */
   /* -------------------------------------------------------------------------- */
   const Renderer = {
     render(currentState) {
       const { ctx } = state;
-      CanvasModule.clear();
 
-      this.drawGrid(ctx);
-      this.drawCenterMarker(ctx);
-      this.drawTitle(ctx);
+      this.drawSeaChartBackground(ctx);
+      this.drawBathymetryContours(ctx);
+      this.drawNavigationGrid(ctx);
 
-      if (CONFIG.debug.showOverlay) {
+      if (currentState.settings.showRhumbLines) {
+        this.drawRhumbLines(ctx);
+      }
+
+      this.drawCompassRose(ctx, CONFIG.logicalWidth * 0.5, CONFIG.logicalHeight * 0.5, 250, currentState.compassAngle);
+      this.drawSideCompassDial(ctx, 180, CONFIG.logicalHeight * 0.5, 78, -currentState.compassAngle * 0.6);
+      this.drawCaliperScaleArc(ctx, CONFIG.logicalWidth - 180, CONFIG.logicalHeight * 0.5, 92, currentState.compassAngle * 0.4);
+      this.drawChartBorder(ctx);
+      this.drawMeasurementScale(ctx);
+
+      if (currentState.settings.showDebugOverlay) {
         this.drawDebugOverlay(ctx, currentState);
       }
     },
 
-    drawGrid(ctx) {
-      const { logicalWidth: w, logicalHeight: h, gridSpacing: step, colors } = CONFIG;
+    drawSeaChartBackground(ctx) {
+      const { logicalWidth: w, logicalHeight: h, colors } = CONFIG;
+      const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, 60, w * 0.5, h * 0.5, w * 0.62);
+      grad.addColorStop(0, colors.oceanCenter);
+      grad.addColorStop(1, colors.oceanDeep);
+
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+    },
+
+    drawBathymetryContours(ctx) {
+      const cx = CONFIG.logicalWidth * 0.5;
+      const cy = CONFIG.logicalHeight * 0.5;
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(79, 157, 166, 0.08)';
+      ctx.lineWidth = 1;
+
+      const radii = [140, 210, 310, 420, 540];
+      radii.forEach((r, idx) => {
+        ctx.beginPath();
+        ctx.setLineDash(idx % 2 === 0 ? [] : [8, 8]);
+        ctx.ellipse(cx, cy, r * 1.18, r * 0.78, idx * 0.15, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+
+      ctx.restore();
+    },
+
+    drawNavigationGrid(ctx) {
+      const { logicalWidth: w, logicalHeight: h, gridSpacing: step, borderMargin: m, colors } = CONFIG;
 
       ctx.save();
       ctx.lineWidth = 1;
 
-      for (let x = 0; x <= w; x += step) {
-        ctx.strokeStyle = x % (step * 4) === 0 ? colors.gridMajor : colors.gridMinor;
+      for (let x = m; x <= w - m; x += step) {
+        const isMajor = (x - m) % (step * 2) === 0;
+        ctx.strokeStyle = isMajor ? colors.gridMajor : colors.gridMinor;
         ctx.beginPath();
-        ctx.moveTo(x + 0.5, 0);
-        ctx.lineTo(x + 0.5, h);
+        ctx.moveTo(x + 0.5, m);
+        ctx.lineTo(x + 0.5, h - m);
         ctx.stroke();
       }
 
-      for (let y = 0; y <= h; y += step) {
-        ctx.strokeStyle = y % (step * 4) === 0 ? colors.gridMajor : colors.gridMinor;
+      for (let y = m; y <= h - m; y += step) {
+        const isMajor = (y - m) % (step * 2) === 0;
+        ctx.strokeStyle = isMajor ? colors.gridMajor : colors.gridMinor;
         ctx.beginPath();
-        ctx.moveTo(0, y + 0.5);
-        ctx.lineTo(w, y + 0.5);
+        ctx.moveTo(m, y + 0.5);
+        ctx.lineTo(w - m, y + 0.5);
         ctx.stroke();
       }
 
       ctx.restore();
     },
 
-    drawCenterMarker(ctx) {
-      const cx = CONFIG.logicalWidth / 2;
-      const cy = CONFIG.logicalHeight / 2;
+    drawRhumbLines(ctx) {
+      const cx = CONFIG.logicalWidth * 0.5;
+      const cy = CONFIG.logicalHeight * 0.5;
+      const rayLength = 900;
 
       ctx.save();
-      ctx.strokeStyle = CONFIG.colors.accent;
-      ctx.lineWidth = 1.25;
-      ctx.globalAlpha = 0.55;
+      ctx.strokeStyle = CONFIG.colors.rhumbLine;
+      ctx.lineWidth = 1;
 
-      // Subtle drafting crosshair ring (placeholder only).
-      ctx.beginPath();
-      ctx.arc(cx, cy, 48, 0, Math.PI * 2);
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(cx - 64, cy);
-      ctx.lineTo(cx - 32, cy);
-      ctx.moveTo(cx + 32, cy);
-      ctx.lineTo(cx + 64, cy);
-      ctx.moveTo(cx, cy - 64);
-      ctx.lineTo(cx, cy - 32);
-      ctx.moveTo(cx, cy + 32);
-      ctx.lineTo(cx, cy + 64);
-      ctx.stroke();
+      for (let i = 0; i < 16; i += 1) {
+        const angle = (i * Math.PI * 2) / 16;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(angle) * rayLength, cy + Math.sin(angle) * rayLength);
+        ctx.stroke();
+      }
 
       ctx.restore();
     },
 
-    drawTitle(ctx) {
-      const cx = CONFIG.logicalWidth / 2;
-      const cy = CONFIG.logicalHeight / 2;
+    drawCompassRose(ctx, cx, cy, radius, rotation) {
+      const { colors } = CONFIG;
 
       ctx.save();
+      ctx.translate(cx, cy);
+
+      // Outer static bezel rings
+      ctx.strokeStyle = colors.brassDim;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(201, 156, 71, 0.18)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius + 16, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, radius - 34, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Rotating inner rose & degree ticks
+      ctx.save();
+      ctx.rotate(rotation);
+
+      for (let deg = 0; deg < 360; deg += 5) {
+        const rad = (deg * Math.PI) / 180;
+        const isCardinal = deg % 90 === 0;
+        const isMajor = deg % 30 === 0;
+        const isMid = deg % 15 === 0;
+        const inner = isCardinal ? radius - 24 : isMajor ? radius - 18 : isMid ? radius - 12 : radius - 7;
+
+        ctx.strokeStyle = isCardinal
+          ? colors.brassBright
+          : isMajor
+            ? colors.brass
+            : 'rgba(158, 176, 189, 0.35)';
+        ctx.lineWidth = isCardinal ? 2 : isMajor ? 1.4 : 1;
+
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(rad) * inner, Math.sin(rad) * inner);
+        ctx.lineTo(Math.cos(rad) * radius, Math.sin(rad) * radius);
+        ctx.stroke();
+      }
+
+      // Intercardinal star points
+      for (let i = 0; i < 8; i += 1) {
+        const angle = (i * Math.PI) / 4;
+        const isMain = i % 2 === 0;
+        const tip = isMain ? radius - 42 : radius - 86;
+        const spread = isMain ? 16 : 11;
+
+        ctx.save();
+        ctx.rotate(angle);
+        ctx.beginPath();
+        ctx.moveTo(0, -tip);
+        ctx.lineTo(spread, 0);
+        ctx.lineTo(0, -10);
+        ctx.closePath();
+        ctx.fillStyle = isMain && i === 0 ? 'rgba(201, 84, 72, 0.45)' : 'rgba(201, 156, 71, 0.28)';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(0, -tip);
+        ctx.lineTo(-spread, 0);
+        ctx.lineTo(0, -10);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(12, 24, 34, 0.45)';
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(201, 156, 71, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.restore();
+
+      // Static cardinal labels
+      ctx.font = '700 14px Georgia, serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      ctx.fillStyle = colors.crimson;
+      ctx.fillText('N', 0, -(radius + 30));
+      ctx.fillStyle = colors.brassBright;
+      ctx.fillText('S', 0, radius + 30);
+      ctx.fillText('E', radius + 30, 0);
+      ctx.fillText('W', -(radius + 30), 0);
 
-      ctx.fillStyle = CONFIG.colors.textPrimary;
-      ctx.font = '600 32px system-ui, -apple-system, "Segoe UI", sans-serif';
-      ctx.fillText(CONFIG.title, cx, cy - 92);
+      ctx.restore();
+    },
 
-      ctx.fillStyle = CONFIG.colors.textMuted;
-      ctx.font = '400 15px system-ui, -apple-system, "Segoe UI", sans-serif';
-      ctx.fillText('Foundation initialized — ready for gameplay modules', cx, cy + 92);
+    drawSideCompassDial(ctx, cx, cy, radius, rotation) {
+      const { colors } = CONFIG;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      ctx.strokeStyle = 'rgba(201, 156, 71, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(79, 157, 166, 0.3)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius - 14, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.rotate(rotation);
+      for (let i = 0; i < 24; i += 1) {
+        const a = (i * Math.PI * 2) / 24;
+        const inner = i % 3 === 0 ? radius - 12 : radius - 6;
+        ctx.strokeStyle = i % 6 === 0 ? colors.brassBright : 'rgba(158, 176, 189, 0.35)';
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+        ctx.lineTo(Math.cos(a) * radius, Math.sin(a) * radius);
+        ctx.stroke();
+      }
+
+      // Mechanical needle
+      ctx.strokeStyle = colors.crimson;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 14);
+      ctx.lineTo(0, -(radius - 22));
+      ctx.stroke();
+
+      ctx.fillStyle = colors.brass;
+      ctx.beginPath();
+      ctx.arc(0, 0, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    },
+
+    drawCaliperScaleArc(ctx, cx, cy, radius, rotation) {
+      const { colors } = CONFIG;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+
+      ctx.strokeStyle = 'rgba(201, 156, 71, 0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, -Math.PI * 0.75, Math.PI * 0.75);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(0, 0, radius - 18, -Math.PI * 0.65, Math.PI * 0.65);
+      ctx.strokeStyle = 'rgba(79, 157, 166, 0.25)';
+      ctx.stroke();
+
+      // Caliper jaw indicator
+      ctx.rotate(Math.sin(rotation) * 0.5);
+      ctx.strokeStyle = colors.brassBright;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(radius - 6, 0);
+      ctx.stroke();
+
+      ctx.fillStyle = colors.brass;
+      ctx.beginPath();
+      ctx.arc(0, 0, 5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    },
+
+    drawChartBorder(ctx) {
+      const { logicalWidth: w, logicalHeight: h, borderMargin: m, colors } = CONFIG;
+
+      ctx.save();
+
+      // Outer double brass frame
+      ctx.strokeStyle = colors.brass;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(m, m, w - m * 2, h - m * 2);
+
+      ctx.strokeStyle = colors.brassDim;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(m - 8, m - 8, w - (m - 8) * 2, h - (m - 8) * 2);
+
+      // Alternating cartographer border blocks
+      const block = 64;
+      for (let x = m; x < w - m; x += block) {
+        if (((x - m) / block) % 2 === 0) {
+          const width = Math.min(block, w - m - x);
+          ctx.fillStyle = 'rgba(201, 156, 71, 0.16)';
+          ctx.fillRect(x, m - 8, width, 8);
+          ctx.fillRect(x, h - m, width, 8);
+        }
+      }
+
+      for (let y = m; y < h - m; y += block) {
+        if (((y - m) / block) % 2 === 0) {
+          const height = Math.min(block, h - m - y);
+          ctx.fillStyle = 'rgba(201, 156, 71, 0.16)';
+          ctx.fillRect(m - 8, y, 8, height);
+          ctx.fillRect(w - m, y, 8, height);
+        }
+      }
+
+      ctx.restore();
+    },
+
+    drawMeasurementScale(ctx) {
+      const { logicalWidth: w, logicalHeight: h, borderMargin: m, colors } = CONFIG;
+      const scaleX = m + 36;
+      const scaleY = h - m - 22;
+      const scaleWidth = 180;
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(235, 225, 202, 0.55)';
+      ctx.fillStyle = colors.textMuted;
+      ctx.lineWidth = 1;
+      ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.textAlign = 'center';
+
+      ctx.beginPath();
+      ctx.moveTo(scaleX, scaleY);
+      ctx.lineTo(scaleX + scaleWidth, scaleY);
+      ctx.stroke();
+
+      for (let i = 0; i <= 6; i += 1) {
+        const x = scaleX + (i * scaleWidth) / 6;
+        const tickH = i % 2 === 0 ? 7 : 4;
+        ctx.beginPath();
+        ctx.moveTo(x, scaleY - tickH);
+        ctx.lineTo(x, scaleY + 2);
+        ctx.stroke();
+
+        if (i % 2 === 0) {
+          ctx.fillText(`${i * 5} NM`, x, scaleY - 12);
+        }
+      }
 
       ctx.restore();
     },
 
     drawDebugOverlay(ctx, currentState) {
+      const { logicalWidth: w, borderMargin: m, colors } = CONFIG;
+
       ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.font = '12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
-      ctx.fillStyle = CONFIG.colors.textMuted;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'bottom';
+      ctx.font = '11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.fillStyle = 'rgba(158, 176, 189, 0.72)';
 
-      const lines = [
-        `Canvas: ${CONFIG.logicalWidth}x${CONFIG.logicalHeight} (DPR ${currentState.dpr.toFixed(2)})`,
-        `FPS: ${currentState.fps.toFixed(0)}`,
-        `Elapsed: ${currentState.elapsedTime.toFixed(2)}s`,
-        `Frame: ${currentState.frameCount}`,
-      ];
-
-      lines.forEach((line, index) => {
-        ctx.fillText(line, 16, 16 + index * 18);
-      });
+      const deg = (((currentState.compassAngle * 180) / Math.PI) % 360 + 360) % 360;
+      const text = `BRG ${deg.toFixed(1)}°  |  ${currentState.fps.toFixed(0)} FPS  |  ${CONFIG.logicalWidth}x${CONFIG.logicalHeight}`;
+      ctx.fillText(text, w - m - 16, CONFIG.logicalHeight - m - 14);
 
       ctx.restore();
+    },
+  };
+
+  /* -------------------------------------------------------------------------- */
+  /* UI Module (Title Screen & Modals)                                          */
+  /* -------------------------------------------------------------------------- */
+  const UI = {
+    elements: {},
+
+    init() {
+      this.elements = {
+        titleScreen: document.getElementById('titleScreen'),
+        playPlaceholder: document.getElementById('playPlaceholder'),
+        instructionsModal: document.getElementById('instructionsModal'),
+        settingsModal: document.getElementById('settingsModal'),
+        exitModal: document.getElementById('exitModal'),
+        btnPlay: document.getElementById('btnPlay'),
+        btnInstructions: document.getElementById('btnInstructions'),
+        btnSettings: document.getElementById('btnSettings'),
+        btnExit: document.getElementById('btnExit'),
+        btnBackFromPlay: document.getElementById('btnBackFromPlay'),
+        toggleDebug: document.getElementById('toggleDebug'),
+        toggleAnimateCompass: document.getElementById('toggleAnimateCompass'),
+        toggleRhumbLines: document.getElementById('toggleRhumbLines'),
+      };
+
+      this.bindEvents();
+    },
+
+    bindEvents() {
+      const el = this.elements;
+
+      el.btnPlay?.addEventListener('click', () => this.showOverlay('playPlaceholder'));
+      el.btnBackFromPlay?.addEventListener('click', () => this.showOverlay('titleScreen'));
+      el.btnInstructions?.addEventListener('click', () => this.showOverlay('instructionsModal'));
+      el.btnSettings?.addEventListener('click', () => this.showOverlay('settingsModal'));
+      el.btnExit?.addEventListener('click', () => this.showOverlay('exitModal'));
+
+      document.querySelectorAll('[data-close-modal]').forEach((button) => {
+        button.addEventListener('click', () => {
+          this.showOverlay('titleScreen');
+        });
+      });
+
+      el.toggleDebug?.addEventListener('change', (e) => {
+        state.settings.showDebugOverlay = e.target.checked;
+      });
+      el.toggleAnimateCompass?.addEventListener('change', (e) => {
+        state.settings.animateCompass = e.target.checked;
+      });
+      el.toggleRhumbLines?.addEventListener('change', (e) => {
+        state.settings.showRhumbLines = e.target.checked;
+      });
+    },
+
+    showOverlay(targetKey) {
+      const overlayKeys = [
+        'titleScreen',
+        'playPlaceholder',
+        'instructionsModal',
+        'settingsModal',
+        'exitModal',
+      ];
+
+      overlayKeys.forEach((key) => {
+        const node = this.elements[key];
+        if (!node) return;
+        node.classList.toggle('screen-overlay--hidden', key !== targetKey);
+      });
+
+      state.currentScreen = targetKey;
     },
   };
 
@@ -240,6 +565,7 @@
   const Game = {
     init() {
       CanvasModule.init(CONFIG.canvasId);
+      UI.init();
       this.bindEvents();
       Loop.start();
     },
@@ -250,8 +576,10 @@
       });
     },
 
-    update(/* dt */) {
-      // Reserved for future simulation and gameplay updates.
+    update(dt) {
+      if (state.settings.animateCompass) {
+        state.compassAngle += dt * 0.08;
+      }
     },
   };
 
@@ -262,12 +590,12 @@
     Game.init();
   });
 
-  // Expose minimal namespace for future modules or debugging.
   window.CompassCaliper = Object.freeze({
     CONFIG,
     state,
     CanvasModule,
     Renderer,
+    UI,
     Loop,
     Game,
   });
