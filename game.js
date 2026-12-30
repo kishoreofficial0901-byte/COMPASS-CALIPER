@@ -79,6 +79,8 @@
       components: [],
       pulses: [],
       spawnTimer: 0.6,
+      spawnInterval: 2.6,
+      maxActive: 4,
       matchedCount: 0,
       tolerance: 3.5,
       closeTolerance: 8.5,
@@ -134,6 +136,13 @@
     { from: { x: 1030, y: 200 }, to: { x: 640, y: 360 }, bearing: '242°' },
     { from: { x: 250, y: 520 }, to: { x: 640, y: 360 }, bearing: '062°' },
     { from: { x: 1030, y: 520 }, to: { x: 640, y: 360 }, bearing: '298°' },
+  ]);
+
+  const COMPONENT_TYPES = Object.freeze([
+    { key: 'GEAR', label: 'GEAR', color: '#e6c274', shape: 'gear', minJaw: 24, maxJaw: 44, speed: 34 },
+    { key: 'FLANGE', label: 'FLANGE', color: '#4f9da6', shape: 'flange', minJaw: 34, maxJaw: 56, speed: 30 },
+    { key: 'BEARING', label: 'BEARING', color: '#cbd5df', shape: 'bearing', minJaw: 28, maxJaw: 50, speed: 38 },
+    { key: 'COUPLER', label: 'COUPLER', color: '#c95448', shape: 'coupler', minJaw: 40, maxJaw: 68, speed: 26 },
   ]);
 
   /* -------------------------------------------------------------------------- */
@@ -408,27 +417,83 @@
 
         // Component guide ring
         ctx.strokeStyle = strokeColor;
-        ctx.globalAlpha = isLocked ? 0.9 : 0.45;
+        ctx.globalAlpha = isLocked ? 0.92 : 0.38;
         ctx.lineWidth = isLocked ? 2 : 1.25;
         ctx.beginPath();
         ctx.arc(0, 0, Math.max(22, halfW + 10), 0, Math.PI * 2);
         ctx.stroke();
         ctx.globalAlpha = 1;
 
-        // Horizontal machined body spanning exact target jaw width
+        // Distinct mechanical body shape per component type
+        const accent = isLocked ? '#4fd1a5' : isClose ? '#e6c274' : comp.color || '#4f9da6';
         ctx.fillStyle = '#182b38';
-        ctx.strokeStyle = strokeColor;
+        ctx.strokeStyle = accent;
         ctx.lineWidth = 1.5;
-        ctx.fillRect(-halfW, -10, halfW * 2, 20);
-        ctx.strokeRect(-halfW, -10, halfW * 2, 20);
+
+        if (comp.shape === 'gear') {
+          ctx.beginPath();
+          const teeth = 10;
+          const rOut = 18;
+          const rIn = 13;
+          for (let i = 0; i < teeth * 2; i += 1) {
+            const r = i % 2 === 0 ? rOut : rIn;
+            const a = (i * Math.PI) / teeth;
+            const px = Math.cos(a) * r;
+            const py = Math.sin(a) * r;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (comp.shape === 'flange') {
+          ctx.beginPath();
+          for (let i = 0; i < 8; i += 1) {
+            const a = (i * Math.PI) / 4 + Math.PI / 8;
+            const px = Math.cos(a) * 16;
+            const py = Math.sin(a) * 16;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (comp.shape === 'bearing') {
+          ctx.beginPath();
+          ctx.arc(0, 0, 16, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(0, 0, 8, 0, Math.PI * 2);
+          ctx.stroke();
+        } else if (comp.shape === 'coupler') {
+          ctx.beginPath();
+          for (let i = 0; i < 6; i += 1) {
+            const a = (i * Math.PI) / 3;
+            const px = Math.cos(a) * 16;
+            const py = Math.sin(a) * 16;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+
+        // Horizontal machined span bar matching exact target jaw width
+        ctx.fillStyle = 'rgba(24, 43, 56, 0.9)';
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = 1.25;
+        ctx.fillRect(-halfW, -5, halfW * 2, 10);
+        ctx.strokeRect(-halfW, -5, halfW * 2, 10);
 
         // End flanges (exact visual width markers for jaws)
-        ctx.fillStyle = isLocked ? '#4fd1a5' : '#e6c274';
+        ctx.fillStyle = isLocked ? '#4fd1a5' : accent;
         ctx.fillRect(-halfW - 3, -15, 6, 30);
         ctx.fillRect(halfW - 3, -15, 6, 30);
 
         // Center calibration tick
-        ctx.strokeStyle = 'rgba(235, 225, 202, 0.7)';
+        ctx.strokeStyle = 'rgba(235, 225, 202, 0.75)';
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(0, -10);
@@ -1299,28 +1364,26 @@
 
     spawnComponent() {
       const m = state.measurement;
-      const labels = ['GEAR', 'FLANGE', 'BEARING', 'COUPLER'];
-      const targetJaw = Math.round((22 + Math.random() * 48) * 2) / 2; // 22..70
-      const side = Math.floor(Math.random() * 4);
-      let x = 640;
-      let y = 360;
-      if (side === 0) { x = 220 + Math.random() * 840; y = 90; }
-      else if (side === 1) { x = 1190; y = 140 + Math.random() * 440; }
-      else if (side === 2) { x = 220 + Math.random() * 840; y = 630; }
-      else { x = 90; y = 140 + Math.random() * 440; }
+      const type = COMPONENT_TYPES[Math.floor(Math.random() * COMPONENT_TYPES.length)];
+      const routeIndex = Math.floor(Math.random() * NAVIGATION_PATHS.length);
+      const route = NAVIGATION_PATHS[routeIndex];
+      const targetJaw = Math.round((type.minJaw + Math.random() * (type.maxJaw - type.minJaw)) * 2) / 2;
 
-      const dx = 640 - x;
-      const dy = 360 - y;
+      const dx = route.to.x - route.from.x;
+      const dy = route.to.y - route.from.y;
       const dist = Math.hypot(dx, dy) || 1;
-      const speed = 34 + Math.random() * 18;
 
       m.components.push({
         id: m.nextId++,
-        label: labels[Math.floor(Math.random() * labels.length)],
-        x,
-        y,
-        vx: (dx / dist) * speed,
-        vy: (dy / dist) * speed,
+        typeKey: type.key,
+        shape: type.shape,
+        color: type.color,
+        label: type.label,
+        routeIndex,
+        x: route.from.x,
+        y: route.from.y,
+        vx: (dx / dist) * type.speed,
+        vy: (dy / dist) * type.speed,
         targetJaw,
         matchState: 'idle',
         lockProgress: 0,
@@ -1341,11 +1404,11 @@
         return;
       }
 
-      // Keep up to 3 incoming components drifting gently toward center
+      // Controlled spawning along designated navigation routes
       m.spawnTimer -= dt;
-      if (m.spawnTimer <= 0 && m.components.length < 3) {
+      if (m.spawnTimer <= 0 && m.components.length < m.maxActive) {
         this.spawnComponent();
-        m.spawnTimer = 2.4;
+        m.spawnTimer = m.spawnInterval;
       }
 
       let bestState = 'idle';
