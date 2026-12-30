@@ -111,6 +111,22 @@
         </div>
       </section>
 
+      <!-- Level 1 Non-Blocking Interactive Tutorial -->
+      <aside class="tutorial-card screen-overlay--hidden" id="tutorialCard" aria-label="Level 1 Tutorial">
+        <div class="tutorial-head">
+          <span class="hud-tag" id="tutorialStepTag">TUTORIAL 1 / 5</span>
+          <button type="button" class="tutorial-dismiss" id="btnDismissTutorial" aria-label="Dismiss tutorial">×</button>
+        </div>
+        <h3 class="tutorial-title" id="tutorialTitle">Move the Caliper</h3>
+        <p class="tutorial-body" id="tutorialBody">
+          Use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>Arrow Keys</kbd> to steer the Azimuth-Needle Caliper across the chart.
+        </p>
+        <div class="tutorial-actions">
+          <button type="button" class="hud-btn" id="btnTutorialPrev">Back</button>
+          <button type="button" class="hud-btn hud-btn--accent" id="btnTutorialNext">Next</button>
+        </div>
+      </aside>
+
       <!-- Game Over Modal -->
       <section class="screen-overlay screen-overlay--hidden" id="gameOverModal" role="dialog" aria-modal="true" aria-labelledby="gameOverTitle">
         <div class="modal-card modal-card--compact">

@@ -468,6 +468,76 @@ body {
   background: linear-gradient(180deg, #f5dda2 0%, #d8ab54 100%);
 }
 
+/* -------------------------------------------------------------------------- */
+/* Non-Blocking Interactive Tutorial Card                                     */
+/* -------------------------------------------------------------------------- */
+.tutorial-card {
+  position: absolute;
+  left: 48px;
+  bottom: 52px;
+  width: min(320px, 42%);
+  padding: 14px 16px;
+  background: rgba(11, 20, 28, 0.88);
+  border: 1px solid rgba(230, 194, 116, 0.58);
+  border-radius: 3px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(4px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: opacity 0.2s ease, visibility 0.2s ease;
+}
+
+.tutorial-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tutorial-dismiss {
+  background: transparent;
+  border: none;
+  color: var(--parchment-muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+.tutorial-dismiss:hover {
+  color: var(--brass-bright);
+}
+
+.tutorial-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: var(--parchment);
+}
+
+.tutorial-body {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--parchment-muted);
+}
+
+.tutorial-body kbd {
+  display: inline-block;
+  padding: 1px 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--brass-bright);
+  background: rgba(230, 194, 116, 0.12);
+  border: 1px solid rgba(230, 194, 116, 0.4);
+  border-radius: 2px;
+}
+
+.tutorial-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 2px;
+}
+
 .modal-card--compact {
   align-items: center;
   text-align: center;

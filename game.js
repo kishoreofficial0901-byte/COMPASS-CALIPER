@@ -1226,6 +1226,29 @@
     },
   };
 
+  const TUTORIAL_STEPS = Object.freeze([
+    {
+      title: 'Move the Caliper',
+      html: 'Use <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or <kbd>Arrow Keys</kbd> to steer the Azimuth-Needle Caliper across the chart.',
+    },
+    {
+      title: 'Adjust Vernier Jaws',
+      html: 'Hold <kbd>Left-Click</kbd> and drag horizontally, scroll the <kbd>Mouse Wheel</kbd>, or press <kbd>Q</kbd>/<kbd>E</kbd> to open and close the jaws.',
+    },
+    {
+      title: 'Match Incoming Parts',
+      html: 'Align your jaw width with the part’s end flanges. When the ring turns <strong>emerald</strong>, hold steady to lock and accept it.',
+    },
+    {
+      title: 'Clean Passes & Combos',
+      html: 'Every consecutive match boosts your <strong>Combo</strong> and score multiplier (up to 5×). A wrong collision resets the combo.',
+    },
+    {
+      title: 'Watch the Chronometer',
+      html: 'Keep an eye on <strong>TIME</strong> at the top center. Clean passes award bonus time—complete 5 matches to clear Chart 01!',
+    },
+  ]);
+
   /* -------------------------------------------------------------------------- */
   /* UI Module (Main Menu, Modals & Keyboard Navigation)                        */
   /* -------------------------------------------------------------------------- */
@@ -1303,6 +1326,13 @@
         levelCompleteStats: document.getElementById('levelCompleteStats'),
         btnNextLevel: document.getElementById('btnNextLevel'),
         btnCompleteMenu: document.getElementById('btnCompleteMenu'),
+        tutorialCard: document.getElementById('tutorialCard'),
+        tutorialStepTag: document.getElementById('tutorialStepTag'),
+        tutorialTitle: document.getElementById('tutorialTitle'),
+        tutorialBody: document.getElementById('tutorialBody'),
+        btnTutorialPrev: document.getElementById('btnTutorialPrev'),
+        btnTutorialNext: document.getElementById('btnTutorialNext'),
+        btnDismissTutorial: document.getElementById('btnDismissTutorial'),
         hudTimer: document.getElementById('hudTimer'),
         hudTimeValue: document.getElementById('hudTimeValue'),
         activeLevelTag: document.getElementById('activeLevelTag'),
@@ -1406,6 +1436,9 @@
         const nextId = state.selectedLevel.id < LEVELS.length ? state.selectedLevel.id + 1 : 1;
         this.selectLevel(nextId);
       });
+      el.btnTutorialPrev?.addEventListener('click', () => this.stepTutorial(-1));
+      el.btnTutorialNext?.addEventListener('click', () => this.stepTutorial(1));
+      el.btnDismissTutorial?.addEventListener('click', () => this.hideTutorial());
 
       document.querySelectorAll('[data-close-modal]').forEach((button) => {
         button.addEventListener('click', () => {
@@ -1488,7 +1521,40 @@
       });
 
       state.currentScreen = targetKey;
+      if (targetKey === 'playPlaceholder' && state.selectedLevel.guided) {
+        this.showTutorial(0);
+      } else {
+        this.hideTutorial();
+      }
       this.focusFirstInScreen(targetKey);
+    },
+
+    tutorialIndex: 0,
+
+    showTutorial(index) {
+      this.tutorialIndex = Math.max(0, Math.min(TUTORIAL_STEPS.length - 1, index));
+      const step = TUTORIAL_STEPS[this.tutorialIndex];
+      if (!this.elements.tutorialCard || !step) return;
+      this.elements.tutorialStepTag.textContent = `TUTORIAL ${this.tutorialIndex + 1} / ${TUTORIAL_STEPS.length}`;
+      this.elements.tutorialTitle.textContent = step.title;
+      this.elements.tutorialBody.innerHTML = step.html;
+      this.elements.btnTutorialPrev.style.visibility = this.tutorialIndex === 0 ? 'hidden' : 'visible';
+      this.elements.btnTutorialNext.textContent =
+        this.tutorialIndex === TUTORIAL_STEPS.length - 1 ? 'Got It' : 'Next';
+      this.elements.tutorialCard.classList.remove('screen-overlay--hidden');
+    },
+
+    stepTutorial(delta) {
+      const next = this.tutorialIndex + delta;
+      if (next >= TUTORIAL_STEPS.length) {
+        this.hideTutorial();
+        return;
+      }
+      this.showTutorial(next);
+    },
+
+    hideTutorial() {
+      this.elements.tutorialCard?.classList.add('screen-overlay--hidden');
     },
   };
 
