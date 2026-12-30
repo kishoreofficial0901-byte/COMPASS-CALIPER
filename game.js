@@ -100,6 +100,15 @@
       remaining: 60,
       active: false,
     },
+    storms: {
+      active: [],
+      spawnTimer: 5.5,
+      spawnInterval: 9.0,
+      maxStorms: 2,
+      warningDuration: 2.2,
+      activeDuration: 6.5,
+      radius: 54,
+    },
   };
 
   /* -------------------------------------------------------------------------- */
@@ -154,6 +163,11 @@
 
     onReject() {
       this.playTone(170, 0.22, 'sawtooth', 0.06);
+    },
+
+    onStormWarning() {
+      this.playTone(290, 0.16, 'triangle', 0.05);
+      window.setTimeout(() => this.playTone(220, 0.22, 'triangle', 0.05), 140);
     },
   };
 
@@ -462,6 +476,9 @@
         this.drawSortingStation(ctx, station, currentState.compassAngle);
       });
 
+      // Layer 3.2: Declination storm zones
+      this.drawDeclinationStorms(ctx, currentState.storms, currentState.elapsedTime);
+
       // Layer 3.5: Incoming measurable components & match pulses
       this.drawMeasurementComponents(ctx, currentState.measurement);
 
@@ -506,6 +523,73 @@
       }
 
       ctx.restore();
+    },
+
+    drawDeclinationStorms(ctx, stormState, elapsed) {
+      stormState.active.forEach((storm) => {
+        const isWarning = storm.phase === 'warning';
+        const pulse = 0.5 + 0.5 * Math.sin(elapsed * (isWarning ? 10 : 5));
+
+        ctx.save();
+        ctx.translate(storm.x, storm.y);
+
+        if (isWarning) {
+          // Flashing warning perimeter
+          ctx.strokeStyle = `rgba(230, 194, 116, ${(0.4 + pulse * 0.5).toFixed(2)})`;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([8, 6]);
+          ctx.beginPath();
+          ctx.arc(0, 0, storm.radius, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = `rgba(201, 84, 72, ${(0.08 + pulse * 0.08).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(0, 0, storm.radius, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#e6c274';
+          ctx.fillText('▲ STORM WARNING', 0, 0);
+        } else {
+          // Active swirling declination vortex
+          const grad = ctx.createRadialGradient(0, 0, 6, 0, 0, storm.radius);
+          grad.addColorStop(0, 'rgba(201, 84, 72, 0.42)');
+          grad.addColorStop(0.65, 'rgba(20, 16, 28, 0.58)');
+          grad.addColorStop(1, 'rgba(201, 84, 72, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(0, 0, storm.radius + 8, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Rotating storm arcs
+          ctx.save();
+          ctx.rotate(storm.spin);
+          ctx.strokeStyle = 'rgba(201, 84, 72, 0.78)';
+          ctx.lineWidth = 2;
+          for (let i = 0; i < 3; i += 1) {
+            const start = (i * Math.PI * 2) / 3;
+            ctx.beginPath();
+            ctx.arc(0, 0, storm.radius * 0.72, start, start + Math.PI * 0.42);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(0, 0, storm.radius * 0.44, start + 0.5, start + Math.PI * 0.9);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          ctx.font = '700 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#ff9a8f';
+          ctx.fillText('ROUTE BLOCKED', 0, 0);
+        }
+
+        ctx.restore();
+      });
     },
 
     drawMeasurementComponents(ctx, measurement) {
@@ -1644,7 +1728,77 @@
       state.caliper.y = CONFIG.logicalHeight * 0.5;
       state.caliper.vx = 0;
       state.caliper.vy = 0;
+      state.storms.active = [];
+      state.storms.spawnTimer = 5.5;
       UI.updateTimerHUD();
+    },
+
+    updateStorms(dt) {
+      const s = state.storms;
+      const c = state.caliper;
+      if (state.currentScreen !== 'playPlaceholder' || !state.timer.active) return;
+
+      s.spawnTimer -= dt;
+      if (s.spawnTimer <= 0 && s.active.length < s.maxStorms) {
+        const occupied = new Set(s.active.map((st) => st.routeIndex));
+        const freeRoutes = [0, 1, 2, 3].filter((idx) => !occupied.has(idx));
+        if (freeRoutes.length > 0) {
+          const routeIndex = freeRoutes[Math.floor(Math.random() * freeRoutes.length)];
+          const route = NAVIGATION_PATHS[routeIndex];
+          const t = 0.52;
+          s.active.push({
+            routeIndex,
+            x: route.from.x + (route.to.x - route.from.x) * t,
+            y: route.from.y + (route.to.y - route.from.y) * t,
+            radius: s.radius,
+            phase: 'warning',
+            timer: s.warningDuration,
+            spin: 0,
+          });
+          AudioFX.onStormWarning();
+        }
+        s.spawnTimer = s.spawnInterval;
+      }
+
+      const nextStorms = [];
+      for (const storm of s.active) {
+        storm.timer -= dt;
+        storm.spin += dt * 2.2;
+
+        if (storm.phase === 'warning' && storm.timer <= 0) {
+          storm.phase = 'active';
+          storm.timer = s.activeDuration;
+        }
+
+        if (storm.phase === 'active') {
+          // Block incoming components traveling through this storm zone
+          for (const comp of state.measurement.components) {
+            const dx = comp.x - storm.x;
+            const dy = comp.y - storm.y;
+            const dist = Math.hypot(dx, dy) || 1;
+            if (dist < storm.radius + 18) {
+              const push = 55 * dt;
+              comp.x += (dx / dist) * push;
+              comp.y += (dy / dist) * push;
+            }
+          }
+
+          // Magnetic turbulence pushes the caliper away from active storm core
+          const cdx = c.x - storm.x;
+          const cdy = c.y - storm.y;
+          const cdist = Math.hypot(cdx, cdy) || 1;
+          if (cdist < storm.radius + 26) {
+            c.vx += (cdx / cdist) * 420 * dt;
+            c.vy += (cdy / cdist) * 420 * dt;
+            c.angle += Math.sin(state.elapsedTime * 28) * 0.08;
+          }
+        }
+
+        if (storm.timer > 0) {
+          nextStorms.push(storm);
+        }
+      }
+      s.active = nextStorms;
     },
 
     updateTimer(dt) {
@@ -1666,6 +1820,7 @@
       }
       this.updateCaliper(dt);
       this.updateMeasurement(dt);
+      this.updateStorms(dt);
       this.updateTimer(dt);
     },
   };
