@@ -59,6 +59,9 @@
       mouseX: 640,
       mouseY: 360,
       hasMouseMoved: false,
+      isDraggingJaws: false,
+      dragStartX: 0,
+      dragStartJawSpread: 38,
     },
     caliper: {
       x: 640,
@@ -1064,7 +1067,14 @@
       });
 
       window.addEventListener('keydown', (e) => {
-        state.input.keys.add(e.key.toLowerCase());
+        const key = e.key.toLowerCase();
+        if (
+          state.currentScreen === 'playPlaceholder' &&
+          ['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)
+        ) {
+          e.preventDefault();
+        }
+        state.input.keys.add(key);
       });
 
       window.addEventListener('keyup', (e) => {
@@ -1073,14 +1083,43 @@
 
       window.addEventListener('blur', () => {
         state.input.keys.clear();
+        state.input.isDraggingJaws = false;
+        if (state.canvas) state.canvas.style.cursor = 'default';
+      });
+
+      state.canvas?.addEventListener('mousedown', (e) => {
+        if (state.currentScreen !== 'playPlaceholder' || e.button !== 0) return;
+        const rect = state.canvas.getBoundingClientRect();
+        if (rect.width === 0) return;
+        state.input.isDraggingJaws = true;
+        state.input.dragStartX = ((e.clientX - rect.left) / rect.width) * CONFIG.logicalWidth;
+        state.input.dragStartJawSpread = state.caliper.targetJawSpread;
+        state.canvas.style.cursor = 'ew-resize';
+      });
+
+      window.addEventListener('mouseup', () => {
+        if (!state.input.isDraggingJaws) return;
+        state.input.isDraggingJaws = false;
+        if (state.canvas) state.canvas.style.cursor = 'default';
       });
 
       state.canvas?.addEventListener('mousemove', (e) => {
         const rect = state.canvas.getBoundingClientRect();
         if (rect.width === 0 || rect.height === 0) return;
-        state.input.mouseX = ((e.clientX - rect.left) / rect.width) * CONFIG.logicalWidth;
-        state.input.mouseY = ((e.clientY - rect.top) / rect.height) * CONFIG.logicalHeight;
+        const mx = ((e.clientX - rect.left) / rect.width) * CONFIG.logicalWidth;
+        const my = ((e.clientY - rect.top) / rect.height) * CONFIG.logicalHeight;
+        state.input.mouseX = mx;
+        state.input.mouseY = my;
         state.input.hasMouseMoved = true;
+
+        // Precise horizontal mouse drag adjustment for caliper jaws
+        if (state.currentScreen === 'playPlaceholder' && state.input.isDraggingJaws) {
+          const deltaX = mx - state.input.dragStartX;
+          state.caliper.targetJawSpread = Math.min(
+            78,
+            Math.max(18, state.input.dragStartJawSpread + deltaX * 0.45)
+          );
+        }
       });
 
       state.canvas?.addEventListener('wheel', (e) => {
@@ -1133,10 +1172,15 @@
       c.x += c.vx * dt;
       c.y += c.vy * dt;
 
-      // Keep vehicle inside the chart border margins
-      const pad = CONFIG.borderMargin + 48;
-      c.x = Math.max(pad, Math.min(CONFIG.logicalWidth - pad, c.x));
-      c.y = Math.max(pad, Math.min(CONFIG.logicalHeight - pad, c.y));
+      // Keep vehicle inside the chart border margins (accounts for jaw width)
+      const padX = CONFIG.borderMargin + Math.max(48, c.jawSpread + 18);
+      const padY = CONFIG.borderMargin + 56;
+      const clampedX = Math.max(padX, Math.min(CONFIG.logicalWidth - padX, c.x));
+      const clampedY = Math.max(padY, Math.min(CONFIG.logicalHeight - padY, c.y));
+      if (clampedX !== c.x) c.vx = 0;
+      if (clampedY !== c.y) c.vy = 0;
+      c.x = clampedX;
+      c.y = clampedY;
 
       // Smoothly orient azimuth needle toward mouse (when active) or velocity
       let targetAngle = c.angle;
