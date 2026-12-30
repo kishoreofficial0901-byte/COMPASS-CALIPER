@@ -1943,32 +1943,40 @@
       if (state.currentScreen !== 'playPlaceholder' || !state.timer.active) return;
       if (state.selectedLevel.stormsEnabled === false) return;
 
+      const activePaths = state.selectedLevel.advancedChart
+        ? NAVIGATION_PATHS.concat(EXTRA_NAVIGATION_PATHS)
+        : NAVIGATION_PATHS;
+
+      // Increase storm pressure as the countdown timer gets low, while always leaving >= 1 route clear
+      const lowTimePressure = state.timer.remaining < 25 ? 0.65 : 1;
+      const maxAllowed = Math.min(activePaths.length - 1, state.selectedLevel.advancedChart ? 3 : s.maxStorms);
+
       s.spawnTimer -= dt;
-      if (s.spawnTimer <= 0 && s.active.length < s.maxStorms) {
+      if (s.spawnTimer <= 0 && s.active.length < maxAllowed) {
         const occupied = new Set(s.active.map((st) => st.routeIndex));
-        const freeRoutes = [0, 1, 2, 3].filter((idx) => !occupied.has(idx));
+        const freeRoutes = activePaths.map((_, idx) => idx).filter((idx) => !occupied.has(idx));
         if (freeRoutes.length > 0) {
           const routeIndex = freeRoutes[Math.floor(Math.random() * freeRoutes.length)];
-          const route = NAVIGATION_PATHS[routeIndex];
-          const t = 0.52;
+          const route = activePaths[routeIndex];
+          const t = 0.48 + Math.random() * 0.16;
           s.active.push({
             routeIndex,
             x: route.from.x + (route.to.x - route.from.x) * t,
             y: route.from.y + (route.to.y - route.from.y) * t,
             radius: s.radius,
             phase: 'warning',
-            timer: s.warningDuration,
+            timer: s.warningDuration * lowTimePressure,
             spin: 0,
           });
           AudioFX.onStormWarning();
         }
-        s.spawnTimer = s.spawnInterval;
+        s.spawnTimer = s.spawnInterval * lowTimePressure;
       }
 
       const nextStorms = [];
       for (const storm of s.active) {
         storm.timer -= dt;
-        storm.spin += dt * 2.2;
+        storm.spin += dt * 2.4;
 
         if (storm.phase === 'warning' && storm.timer <= 0) {
           storm.phase = 'active';
@@ -1982,20 +1990,26 @@
             const dy = comp.y - storm.y;
             const dist = Math.hypot(dx, dy) || 1;
             if (dist < storm.radius + 18) {
-              const push = 55 * dt;
+              const push = 62 * dt;
               comp.x += (dx / dist) * push;
               comp.y += (dy / dist) * push;
             }
           }
 
-          // Magnetic turbulence pushes the caliper away from active storm core
+          // Hard barrier prevents passing through the storm core + magnetic turbulence
           const cdx = c.x - storm.x;
           const cdy = c.y - storm.y;
           const cdist = Math.hypot(cdx, cdy) || 1;
-          if (cdist < storm.radius + 26) {
-            c.vx += (cdx / cdist) * 420 * dt;
-            c.vy += (cdy / cdist) * 420 * dt;
-            c.angle += Math.sin(state.elapsedTime * 28) * 0.08;
+          const coreLimit = storm.radius + 14;
+          if (cdist < coreLimit) {
+            c.x = storm.x + (cdx / cdist) * coreLimit;
+            c.y = storm.y + (cdy / cdist) * coreLimit;
+            c.vx = (cdx / cdist) * 140;
+            c.vy = (cdy / cdist) * 140;
+            c.angle += Math.sin(state.elapsedTime * 32) * 0.1;
+          } else if (cdist < storm.radius + 32) {
+            c.vx += (cdx / cdist) * 380 * dt;
+            c.vy += (cdy / cdist) * 380 * dt;
           }
         }
 
