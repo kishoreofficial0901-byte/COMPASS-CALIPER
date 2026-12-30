@@ -362,6 +362,90 @@ body {
   width: 100%;
 }
 
+/* -------------------------------------------------------------------------- */
+/* Active Chart HUD (Unobstructed Single-Screen Environment)                  */
+/* -------------------------------------------------------------------------- */
+.chart-hud {
+  position: absolute;
+  top: 44px;
+  left: 48px;
+  right: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  transition: opacity 0.22s ease, visibility 0.22s ease;
+}
+
+.chart-hud .hud-pill,
+.chart-hud .hud-actions {
+  pointer-events: auto;
+}
+
+.hud-pill {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 6px 14px;
+  background: rgba(11, 20, 28, 0.78);
+  border: 1px solid rgba(201, 156, 71, 0.5);
+  border-radius: 2px;
+  backdrop-filter: blur(3px);
+}
+
+.hud-tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: var(--brass-bright);
+}
+
+.hud-title {
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: var(--parchment);
+}
+
+.hud-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.hud-btn {
+  padding: 6px 14px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--parchment);
+  background: rgba(11, 20, 28, 0.8);
+  border: 1px solid rgba(201, 156, 71, 0.45);
+  border-radius: 2px;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background 0.16s ease, transform 0.12s ease;
+}
+
+.hud-btn:hover,
+.hud-btn:focus-visible {
+  outline: none;
+  border-color: var(--brass-bright);
+  background: rgba(24, 44, 58, 0.92);
+  transform: translateY(-1px);
+}
+
+.hud-btn--accent {
+  color: #14110b;
+  background: linear-gradient(180deg, #ecd08b 0%, #c99c47 100%);
+  border-color: #f4dca1;
+}
+
+.hud-btn--accent:hover,
+.hud-btn--accent:focus-visible {
+  background: linear-gradient(180deg, #f5dda2 0%, #d8ab54 100%);
+}
+
 .modal-card--compact {
   align-items: center;
   text-align: center;

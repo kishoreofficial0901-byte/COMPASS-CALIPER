@@ -90,13 +90,28 @@
   };
 
   /* -------------------------------------------------------------------------- */
-  /* Renderer Module (Cartographer Sea-Chart & Brass Mechanics)                 */
+  /* Gameplay World Objects (Separated from Background Layer)                   */
   /* -------------------------------------------------------------------------- */
-  const Renderer = {
-    render(currentState) {
-      const { ctx } = state;
+  const SORTING_STATIONS = Object.freeze([
+    { id: 'NW', code: 'STN-A', label: 'NORTH · AZIMUTH', x: 250, y: 200, radius: 66, accent: '#e6c274' },
+    { id: 'NE', code: 'STN-B', label: 'EAST · BEARING', x: 1030, y: 200, radius: 66, accent: '#4f9da6' },
+    { id: 'SW', code: 'STN-C', label: 'WEST · VERNIER', x: 250, y: 520, radius: 66, accent: '#c95448' },
+    { id: 'SE', code: 'STN-D', label: 'SOUTH · CALIBRATE', x: 1030, y: 520, radius: 66, accent: '#9eb0bd' },
+  ]);
 
-      this.drawSeaChartBackground(ctx);
+  const NAVIGATION_PATHS = Object.freeze([
+    { from: { x: 250, y: 200 }, to: { x: 640, y: 360 }, bearing: '118°' },
+    { from: { x: 1030, y: 200 }, to: { x: 640, y: 360 }, bearing: '242°' },
+    { from: { x: 250, y: 520 }, to: { x: 640, y: 360 }, bearing: '062°' },
+    { from: { x: 1030, y: 520 }, to: { x: 640, y: 360 }, bearing: '298°' },
+  ]);
+
+  /* -------------------------------------------------------------------------- */
+  /* Background Layer Renderer (Static Sea Chart & Markings)                    */
+  /* -------------------------------------------------------------------------- */
+  const ChartBackground = {
+    render(ctx, currentState) {
+      this.drawSeaChartBase(ctx);
       this.drawBathymetryContours(ctx);
       this.drawNavigationGrid(ctx);
 
@@ -104,20 +119,14 @@
         this.drawRhumbLines(ctx);
       }
 
-      this.drawCompassRose(ctx, CONFIG.logicalWidth * 0.5, CONFIG.logicalHeight * 0.5, 250, currentState.compassAngle);
-      this.drawSideCompassDial(ctx, 180, CONFIG.logicalHeight * 0.5, 78, -currentState.compassAngle * 0.6);
-      this.drawCaliperScaleArc(ctx, CONFIG.logicalWidth - 180, CONFIG.logicalHeight * 0.5, 92, currentState.compassAngle * 0.4);
-      this.drawChartBorder(ctx);
+      this.drawNavigationPaths(ctx);
+      this.drawChartBorderAndCoords(ctx);
       this.drawMeasurementScale(ctx);
-
-      if (currentState.settings.showDebugOverlay) {
-        this.drawDebugOverlay(ctx, currentState);
-      }
     },
 
-    drawSeaChartBackground(ctx) {
+    drawSeaChartBase(ctx) {
       const { logicalWidth: w, logicalHeight: h, colors } = CONFIG;
-      const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, 60, w * 0.5, h * 0.5, w * 0.62);
+      const grad = ctx.createRadialGradient(w * 0.5, h * 0.5, 60, w * 0.5, h * 0.5, w * 0.65);
       grad.addColorStop(0, colors.oceanCenter);
       grad.addColorStop(1, colors.oceanDeep);
 
@@ -133,11 +142,11 @@
       ctx.strokeStyle = 'rgba(79, 157, 166, 0.08)';
       ctx.lineWidth = 1;
 
-      const radii = [140, 210, 310, 420, 540];
+      const radii = [145, 225, 325, 435, 550];
       radii.forEach((r, idx) => {
         ctx.beginPath();
         ctx.setLineDash(idx % 2 === 0 ? [] : [8, 8]);
-        ctx.ellipse(cx, cy, r * 1.18, r * 0.78, idx * 0.15, 0, Math.PI * 2);
+        ctx.ellipse(cx, cy, r * 1.18, r * 0.78, idx * 0.1, 0, Math.PI * 2);
         ctx.stroke();
       });
 
@@ -187,6 +196,228 @@
         ctx.lineTo(cx + Math.cos(angle) * rayLength, cy + Math.sin(angle) * rayLength);
         ctx.stroke();
       }
+
+      ctx.restore();
+    },
+
+    drawNavigationPaths(ctx) {
+      ctx.save();
+      NAVIGATION_PATHS.forEach((path) => {
+        // Dashed route line between sorting station and central compass hub
+        ctx.strokeStyle = 'rgba(230, 194, 116, 0.28)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([7, 7]);
+        ctx.beginPath();
+        ctx.moveTo(path.from.x, path.from.y);
+        ctx.lineTo(path.to.x, path.to.y);
+        ctx.stroke();
+
+        // Midpoint waypoint diamond & bearing readout
+        const mx = (path.from.x + path.to.x) * 0.5;
+        const my = (path.from.y + path.to.y) * 0.5;
+        ctx.setLineDash([]);
+        ctx.fillStyle = CONFIG.colors.oceanDeep;
+        ctx.strokeStyle = 'rgba(230, 194, 116, 0.65)';
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(mx, my - 5);
+        ctx.lineTo(mx + 5, my);
+        ctx.lineTo(mx, my + 5);
+        ctx.lineTo(mx - 5, my);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+        ctx.fillStyle = 'rgba(235, 225, 202, 0.72)';
+        ctx.textAlign = 'center';
+        ctx.fillText(path.bearing, mx, my - 10);
+      });
+      ctx.restore();
+    },
+
+    drawChartBorderAndCoords(ctx) {
+      const { logicalWidth: w, logicalHeight: h, borderMargin: m, colors } = CONFIG;
+
+      ctx.save();
+
+      // Double brass frame
+      ctx.strokeStyle = colors.brass;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(m, m, w - m * 2, h - m * 2);
+
+      ctx.strokeStyle = colors.brassDim;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(m - 10, m - 10, w - (m - 10) * 2, h - (m - 10) * 2);
+
+      // Alternating degree blocks
+      const block = 64;
+      for (let x = m; x < w - m; x += block) {
+        if (((x - m) / block) % 2 === 0) {
+          const width = Math.min(block, w - m - x);
+          ctx.fillStyle = 'rgba(201, 156, 71, 0.16)';
+          ctx.fillRect(x, m - 10, width, 10);
+          ctx.fillRect(x, h - m, width, 10);
+        }
+      }
+      for (let y = m; y < h - m; y += block) {
+        if (((y - m) / block) % 2 === 0) {
+          const height = Math.min(block, h - m - y);
+          ctx.fillStyle = 'rgba(201, 156, 71, 0.16)';
+          ctx.fillRect(m - 10, y, 10, height);
+          ctx.fillRect(w - m, y, 10, height);
+        }
+      }
+
+      // Longitude labels (top & bottom)
+      ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.fillStyle = 'rgba(230, 194, 116, 0.78)';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const lonLabels = ['074°W', '073°W', '072°W', '071°W', '070°W', '069°W', '068°W', '067°W', '066°W'];
+      lonLabels.forEach((label, i) => {
+        const x = m + 64 + i * ((w - m * 2 - 128) / (lonLabels.length - 1));
+        ctx.fillText(label, x, m - 19);
+        ctx.fillText(label, x, h - m + 19);
+      });
+
+      // Latitude labels (left & right)
+      const latLabels = ['42°N', '41°N', '40°N', '39°N', '38°N'];
+      latLabels.forEach((label, i) => {
+        const y = m + 60 + i * ((h - m * 2 - 120) / (latLabels.length - 1));
+        ctx.save();
+        ctx.translate(m - 19, y);
+        ctx.rotate(-Math.PI / 2);
+        ctx.fillText(label, 0, 0);
+        ctx.restore();
+
+        ctx.save();
+        ctx.translate(w - m + 19, y);
+        ctx.rotate(Math.PI / 2);
+        ctx.fillText(label, 0, 0);
+        ctx.restore();
+      });
+
+      ctx.restore();
+    },
+
+    drawMeasurementScale(ctx) {
+      const { logicalHeight: h, borderMargin: m, colors } = CONFIG;
+      const scaleX = m + 36;
+      const scaleY = h - m - 22;
+      const scaleWidth = 180;
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(235, 225, 202, 0.6)';
+      ctx.fillStyle = colors.textMuted;
+      ctx.lineWidth = 1;
+      ctx.font = '10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.textAlign = 'center';
+
+      ctx.beginPath();
+      ctx.moveTo(scaleX, scaleY);
+      ctx.lineTo(scaleX + scaleWidth, scaleY);
+      ctx.stroke();
+
+      for (let i = 0; i <= 6; i += 1) {
+        const x = scaleX + (i * scaleWidth) / 6;
+        const tickH = i % 2 === 0 ? 7 : 4;
+        ctx.beginPath();
+        ctx.moveTo(x, scaleY - tickH);
+        ctx.lineTo(x, scaleY + 2);
+        ctx.stroke();
+
+        if (i % 2 === 0) {
+          ctx.fillText(`${i * 5} NM`, x, scaleY - 12);
+        }
+      }
+
+      ctx.restore();
+    },
+  };
+
+  /* -------------------------------------------------------------------------- */
+  /* Foreground / Gameplay Layer Renderer                                       */
+  /* -------------------------------------------------------------------------- */
+  const Renderer = {
+    render(currentState) {
+      const { ctx } = state;
+
+      // Layer 1: Background sea-chart environment
+      ChartBackground.render(ctx, currentState);
+
+      // Layer 2: Central calm compass rose hub
+      this.drawCompassRose(ctx, CONFIG.logicalWidth * 0.5, CONFIG.logicalHeight * 0.5, 168, currentState.compassAngle);
+
+      // Layer 3: Mechanical sorting stations (separate from background)
+      SORTING_STATIONS.forEach((station) => {
+        this.drawSortingStation(ctx, station, currentState.compassAngle);
+      });
+
+      // Layer 4: Telemetry / Debug overlay
+      if (currentState.settings.showDebugOverlay) {
+        this.drawDebugOverlay(ctx, currentState);
+      }
+    },
+
+    drawSortingStation(ctx, station, rotation) {
+      const { x, y, radius, code, label, accent } = station;
+
+      ctx.save();
+      ctx.translate(x, y);
+
+      // Outer mechanical brass housing
+      ctx.fillStyle = 'rgba(11, 20, 28, 0.82)';
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(201, 156, 71, 0.65)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      // Inner accent ring
+      ctx.strokeStyle = accent;
+      ctx.globalAlpha = 0.72;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, radius - 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+
+      // Rotating Vernier tick ring
+      ctx.save();
+      ctx.rotate(rotation * 0.5);
+      for (let i = 0; i < 12; i += 1) {
+        const a = (i * Math.PI * 2) / 12;
+        ctx.strokeStyle = i % 3 === 0 ? accent : 'rgba(158, 176, 189, 0.35)';
+        ctx.lineWidth = i % 3 === 0 ? 1.5 : 1;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * (radius - 16), Math.sin(a) * (radius - 16));
+        ctx.lineTo(Math.cos(a) * (radius - 10), Math.sin(a) * (radius - 10));
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Four corner rivets on housing
+      for (let i = 0; i < 4; i += 1) {
+        const a = Math.PI * 0.25 + (i * Math.PI) / 2;
+        ctx.fillStyle = 'rgba(230, 194, 116, 0.7)';
+        ctx.beginPath();
+        ctx.arc(Math.cos(a) * (radius - 4), Math.sin(a) * (radius - 4), 2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Station code & readable label
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = accent;
+      ctx.font = '700 13px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+      ctx.fillText(code, 0, -6);
+
+      ctx.fillStyle = CONFIG.colors.parchment;
+      ctx.font = '600 9px system-ui, -apple-system, "Segoe UI", sans-serif';
+      ctx.fillText(label, 0, 10);
 
       ctx.restore();
     },

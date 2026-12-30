@@ -95,22 +95,15 @@
         </div>
       </section>
 
-      <!-- Active Play Placeholder Overlay -->
-      <section class="screen-overlay screen-overlay--hidden" id="playPlaceholder" aria-label="Chart Ready">
-        <div class="modal-card modal-card--compact">
-          <p class="instrument-tag" id="activeLevelTag">CHART 01 · BEARING 000°</p>
-          <h2 class="modal-title" id="activeLevelTitle">Calm Harbor</h2>
-          <p class="modal-copy">
-            The navigation table and rendering engine are initialized. Gameplay mechanics will be mounted here.
-          </p>
-          <div class="modal-footer modal-footer--center">
-            <button type="button" class="nav-btn" id="btnChooseAnotherLevel">
-              <span class="btn-label">Level Selection</span>
-            </button>
-            <button type="button" class="nav-btn nav-btn--primary" id="btnBackFromPlay">
-              <span class="btn-label">Return to Title</span>
-            </button>
-          </div>
+      <!-- Active Chart HUD (single-screen view, unobstructed canvas) -->
+      <section class="chart-hud screen-overlay--hidden" id="playPlaceholder" aria-label="Active Sea Chart">
+        <div class="hud-pill hud-pill--left">
+          <span class="hud-tag" id="activeLevelTag">CHART 01</span>
+          <span class="hud-title" id="activeLevelTitle">Calm Harbor</span>
+        </div>
+        <div class="hud-actions">
+          <button type="button" class="hud-btn" id="btnChooseAnotherLevel">Charts</button>
+          <button type="button" class="hud-btn hud-btn--accent" id="btnBackFromPlay">Menu</button>
         </div>
       </section>
 
