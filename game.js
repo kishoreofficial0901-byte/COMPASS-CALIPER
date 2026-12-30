@@ -54,6 +54,9 @@
       animateCompass: true,
       showRhumbLines: true,
     },
+    visualEffects: {
+      particles: [],
+    },
     input: {
       keys: new Set(),
       mouseX: 640,
@@ -100,6 +103,7 @@
       max: 90,
       remaining: 60,
       active: false,
+      warningMarks: new Set(),
     },
     storms: {
       active: [],
@@ -117,22 +121,114 @@
   /* -------------------------------------------------------------------------- */
   const AudioFX = {
     ctx: null,
+    masterGain: null,
+    engineOscillator: null,
+    engineGain: null,
+    musicTimer: null,
+    musicStep: 0,
+    muted: false,
+    volume: 0.35,
+    jawCooldown: 0,
+    musicNotes: [220, 277.18, 329.63, 277.18, 196, 246.94, 293.66, 246.94],
 
     ensureContext() {
-      if (this.ctx) return this.ctx;
+      if (this.ctx) {
+        if (this.ctx.state === 'suspended') this.ctx.resume().catch((error) => console.warn('Audio could not resume.', error));
+        return this.ctx;
+      }
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
       try {
         this.ctx = new AudioCtx();
-      } catch {
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.value = this.muted ? 0 : this.volume;
+        this.masterGain.connect(this.ctx.destination);
+      } catch (error) {
+        console.warn('Audio is unavailable.', error);
         return null;
       }
       return this.ctx;
     },
 
+    loadPreferences() {
+      try {
+        const saved = JSON.parse(localStorage.getItem('compassCaliperAudio') || '{}');
+        this.muted = saved.muted === true;
+        if (Number.isFinite(saved.volume)) this.volume = Math.max(0, Math.min(1, saved.volume));
+      } catch (error) {
+        console.warn('Saved audio preferences could not be read.', error);
+      }
+    },
+
+    savePreferences() {
+      try {
+        localStorage.setItem('compassCaliperAudio', JSON.stringify({
+          muted: this.muted,
+          volume: this.volume,
+        }));
+      } catch (error) {
+        console.warn('Audio preferences could not be saved.', error);
+      }
+    },
+
+    setMuted(muted) {
+      this.muted = muted;
+      this.applyMasterVolume();
+      this.savePreferences();
+    },
+
+    setVolume(volume) {
+      this.volume = Math.max(0, Math.min(1, volume));
+      this.applyMasterVolume();
+      this.savePreferences();
+    },
+
+    applyMasterVolume() {
+      if (!this.masterGain) return;
+      const target = this.muted ? 0 : this.volume;
+      this.masterGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.025);
+    },
+
+    startMusic() {
+      const ctx = this.ensureContext();
+      if (!ctx || this.musicTimer !== null) return;
+      const playNextNote = () => {
+        const note = this.musicNotes[this.musicStep % this.musicNotes.length];
+        this.playTone(note, 0.48, 'sine', 0.018);
+        if (this.musicStep % 4 === 0) this.playTone(note / 2, 0.9, 'triangle', 0.014);
+        this.musicStep += 1;
+      };
+      playNextNote();
+      this.musicTimer = window.setInterval(playNextNote, 620);
+    },
+
+    startEngine() {
+      const ctx = this.ensureContext();
+      if (!ctx || this.engineOscillator) return;
+      try {
+        this.engineOscillator = ctx.createOscillator();
+        this.engineGain = ctx.createGain();
+        this.engineOscillator.type = 'triangle';
+        this.engineOscillator.frequency.value = 58;
+        this.engineGain.gain.value = 0;
+        this.engineOscillator.connect(this.engineGain);
+        this.engineGain.connect(this.masterGain);
+        this.engineOscillator.start();
+      } catch (error) {
+        console.warn('Vehicle audio could not start.', error);
+      }
+    },
+
+    updateEngine(speed, active) {
+      if (!this.engineGain || !this.ctx) return;
+      const intensity = active ? Math.min(1, speed / 260) : 0;
+      this.engineOscillator.frequency.setTargetAtTime(54 + intensity * 38, this.ctx.currentTime, 0.08);
+      this.engineGain.gain.setTargetAtTime(intensity * 0.035, this.ctx.currentTime, 0.08);
+    },
+
     playTone(freq, duration, type = 'sine', gainVal = 0.08) {
       const ctx = this.ensureContext();
-      if (!ctx) return;
+      if (!ctx || !this.masterGain) return;
       try {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
@@ -141,12 +237,16 @@
         gain.gain.setValueAtTime(gainVal, ctx.currentTime);
         gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + duration);
         osc.connect(gain);
-        gain.connect(ctx.destination);
+        gain.connect(this.masterGain);
         osc.start();
         osc.stop(ctx.currentTime + duration);
-      } catch {
-        // Ignore audio errors if blocked by browser autoplay policy.
+      } catch (error) {
+        console.warn('Sound effect could not play.', error);
       }
+    },
+
+    onJawAdjust() {
+      this.playTone(360, 0.07, 'square', 0.025);
     },
 
     onCleanPass(comboCount) {
@@ -169,6 +269,52 @@
     onStormWarning() {
       this.playTone(290, 0.16, 'triangle', 0.05);
       window.setTimeout(() => this.playTone(220, 0.22, 'triangle', 0.05), 140);
+    },
+
+    onCountdownWarning(seconds) {
+      this.playTone(seconds <= 5 ? 220 : 330, 0.18, 'triangle', 0.045);
+    },
+  };
+
+  const VisualFX = {
+    trigger(type) {
+      const frame = document.getElementById('canvasFrame');
+      if (!frame) return;
+      const className = `fx-${type}`;
+      frame.classList.remove(className);
+      void frame.offsetWidth;
+      frame.classList.add(className);
+      window.setTimeout(() => frame.classList.remove(className), 700);
+    },
+
+    burst(x, y, color, count = 22) {
+      for (let i = 0; i < count; i += 1) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 55 + Math.random() * 185;
+        state.visualEffects.particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          radius: 2 + Math.random() * 3,
+          age: 0,
+          duration: 0.45 + Math.random() * 0.45,
+          color,
+        });
+      }
+    },
+
+    update(dt) {
+      state.visualEffects.particles.forEach((particle) => {
+        particle.age += dt;
+        particle.x += particle.vx * dt;
+        particle.y += particle.vy * dt;
+        particle.vx *= Math.exp(-2.2 * dt);
+        particle.vy *= Math.exp(-2.2 * dt);
+      });
+      state.visualEffects.particles = state.visualEffects.particles.filter(
+        (particle) => particle.age < particle.duration
+      );
     },
   };
 
@@ -564,6 +710,7 @@
 
       // Layer 4: Azimuth-Needle Caliper (central playable vehicle)
       this.drawAzimuthCaliper(ctx, currentState.caliper);
+      this.drawParticles(ctx, currentState.visualEffects.particles);
 
       // Layer 4.5: Combo HUD badge & Level 1 guided hint
       if (currentState.combo.count > 0 || currentState.combo.score > 0) {
@@ -577,6 +724,19 @@
       if (currentState.settings.showDebugOverlay) {
         this.drawDebugOverlay(ctx, currentState);
       }
+    },
+
+    drawParticles(ctx, particles) {
+      ctx.save();
+      particles.forEach((particle) => {
+        const opacity = 1 - particle.age / particle.duration;
+        ctx.globalAlpha = opacity;
+        ctx.fillStyle = particle.color;
+        ctx.beginPath();
+        ctx.arc(particle.x, particle.y, particle.radius * opacity, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.restore();
     },
 
     drawGuidedHint(ctx, currentState) {
@@ -1394,6 +1554,7 @@
     menuButtons: [],
 
     init() {
+      AudioFX.loadPreferences();
       this.elements = {
         titleScreen: document.getElementById('titleScreen'),
         levelSelectScreen: document.getElementById('levelSelectScreen'),
@@ -1441,8 +1602,14 @@
         toggleDebug: document.getElementById('toggleDebug'),
         toggleAnimateCompass: document.getElementById('toggleAnimateCompass'),
         toggleRhumbLines: document.getElementById('toggleRhumbLines'),
+        toggleMute: document.getElementById('toggleMute'),
+        volumeSlider: document.getElementById('volumeSlider'),
+        volumeValue: document.getElementById('volumeValue'),
       };
 
+      if (this.elements.toggleMute) this.elements.toggleMute.checked = AudioFX.muted;
+      if (this.elements.volumeSlider) this.elements.volumeSlider.value = `${Math.round(AudioFX.volume * 100)}`;
+      if (this.elements.volumeValue) this.elements.volumeValue.textContent = `${Math.round(AudioFX.volume * 100)}%`;
       this.menuButtons = Array.from(document.querySelectorAll('[data-menu-item]'));
       this.bindEvents();
       this.focusFirstInScreen('titleScreen');
@@ -1457,6 +1624,7 @@
     selectLevel(levelId) {
       const level = LEVELS.find((entry) => entry.id === Number(levelId)) || LEVELS[0];
       state.selectedLevel = level;
+      AudioFX.startMusic();
       if (this.elements.activeLevelTag) {
         this.elements.activeLevelTag.textContent = `CHART 0${level.id} · BEARING 000°`;
       }
@@ -1613,6 +1781,14 @@
       });
       el.toggleRhumbLines?.addEventListener('change', (e) => {
         state.settings.showRhumbLines = e.target.checked;
+      });
+      el.toggleMute?.addEventListener('change', (e) => {
+        AudioFX.setMuted(e.target.checked);
+      });
+      el.volumeSlider?.addEventListener('input', (e) => {
+        const volume = Number(e.target.value) / 100;
+        AudioFX.setVolume(volume);
+        if (el.volumeValue) el.volumeValue.textContent = `${Math.round(volume * 100)}%`;
       });
 
       window.addEventListener('keydown', (event) => this.handleKeyDown(event));
@@ -1866,6 +2042,7 @@
       c.vx = (c.vx + ix * accel * dt) * damping;
       c.vy = (c.vy + iy * accel * dt) * damping;
       c.speed = Math.hypot(c.vx, c.vy);
+      AudioFX.updateEngine(c.speed, isPlaying);
 
       c.x += c.vx * dt;
       c.y += c.vy * dt;
@@ -1901,6 +2078,11 @@
       const jawDiff = c.targetJawSpread - c.jawSpread;
       c.jawSpread += jawDiff * Math.min(1, dt * 14);
       c.jawActive = Math.abs(jawDiff) > 0.35;
+      AudioFX.jawCooldown = Math.max(0, AudioFX.jawCooldown - dt);
+      if (isPlaying && Math.abs(jawDiff) > 1 && AudioFX.jawCooldown <= 0) {
+        AudioFX.onJawAdjust();
+        AudioFX.jawCooldown = 0.18;
+      }
     },
 
     spawnComponent() {
@@ -1997,6 +2179,8 @@
           state.combo.count = 0;
           state.combo.multiplier = 1;
           AudioFX.onReject();
+          VisualFX.burst(comp.x, comp.y, '#c95448', 12);
+          VisualFX.trigger('reject');
           m.pulses.push({
             x: comp.x,
             y: comp.y,
@@ -2029,6 +2213,8 @@
           state.timer.remaining = Math.min(state.timer.max, state.timer.remaining + timeBonus);
           UI.updateTimerHUD();
           AudioFX.onCleanPass(state.combo.count);
+          VisualFX.burst(comp.x, comp.y, state.combo.count >= 5 ? '#e6c274' : '#4fd1a5');
+          VisualFX.trigger(state.combo.count > 0 && state.combo.count % 5 === 0 ? 'combo' : 'success');
           m.pulses.push({
             x: comp.x,
             y: comp.y,
@@ -2041,6 +2227,7 @@
           if (state.selectedLevel.goalMatches && m.matchedCount >= state.selectedLevel.goalMatches) {
             state.timer.active = false;
             AudioFX.onComboMilestone();
+            VisualFX.trigger('complete');
             UI.showLevelComplete();
           }
         } else {
@@ -2058,11 +2245,13 @@
       state.timer.max = lvl.maxTime || 90;
       state.timer.remaining = state.timer.initial;
       state.timer.active = true;
+      state.timer.warningMarks = new Set();
       state.measurement.tolerance = lvl.tolerance || 3.5;
       state.measurement.spawnInterval = lvl.spawnInterval || 2.6;
       state.measurement.maxActive = lvl.maxActive || 4;
       state.measurement.components = [];
       state.measurement.pulses = [];
+      state.visualEffects.particles = [];
       state.measurement.spawnTimer = 0.4;
       state.measurement.matchedCount = 0;
       state.measurement.rejectedCount = 0;
@@ -2076,6 +2265,7 @@
       state.caliper.vy = 0;
       state.storms.active = [];
       state.storms.spawnTimer = lvl.stormsEnabled === false ? 9999 : 5.5;
+      AudioFX.startEngine();
       UI.updateTimerHUD();
     },
 
@@ -2111,6 +2301,7 @@
             spin: 0,
           });
           AudioFX.onStormWarning();
+          VisualFX.trigger('storm');
         }
         s.spawnTimer = s.spawnInterval * lowTimePressure;
       }
@@ -2165,12 +2356,21 @@
     updateTimer(dt) {
       if (state.currentScreen !== 'playPlaceholder' || !state.timer.active) return;
 
+      const previousRemaining = state.timer.remaining;
       state.timer.remaining = Math.max(0, state.timer.remaining - dt);
+      [10, 5].forEach((mark) => {
+        if (previousRemaining > mark && state.timer.remaining <= mark && !state.timer.warningMarks.has(mark)) {
+          state.timer.warningMarks.add(mark);
+          AudioFX.onCountdownWarning(mark);
+          if (mark === 10) VisualFX.trigger('warning');
+        }
+      });
       UI.updateTimerHUD();
 
       if (state.timer.remaining <= 0) {
         state.timer.active = false;
         AudioFX.onReject();
+        VisualFX.trigger('reject');
         UI.showGameOver();
       }
     },
@@ -2183,6 +2383,7 @@
       this.updateMeasurement(dt);
       this.updateStorms(dt);
       this.updateTimer(dt);
+      VisualFX.update(dt);
     },
   };
 

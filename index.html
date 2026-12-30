@@ -244,6 +244,14 @@
           </div>
           <div class="modal-body settings-list">
             <label class="setting-row">
+              <span>Mute Audio</span>
+              <input type="checkbox" id="toggleMute" />
+            </label>
+            <label class="setting-row setting-row--volume">
+              <span>Master Volume <output id="volumeValue" aria-live="polite">35%</output></span>
+              <input type="range" id="volumeSlider" min="0" max="100" value="35" aria-label="Master volume" />
+            </label>
+            <label class="setting-row">
               <span>Show Debug Telemetry</span>
               <input type="checkbox" id="toggleDebug" checked />
             </label>
